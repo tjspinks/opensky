@@ -351,27 +351,15 @@ const screens = {
       h(
         ".ways.in.d2",
         null,
-        prefs.hybridBuild &&
-          way(
-            "big",
-            "key",
-            tr("Use an API key"),
-            tr(
-              "Your voice and screen go to {service} until you stop. This can cost money.",
-              { service: "OpenAI" },
-            ),
-            "key",
-            "GPT-Live 1.2",
-          ),
         way(
-          prefs.hybridBuild ? "" : "big",
+          "big",
           "chat",
           tr("Use ChatGPT"),
           tr(
             "Sign in with the account you have. Requests count toward your plan.",
           ),
           "chatgpt",
-          !prefs.hybridBuild && tr("Best for most people"),
+          tr("Best for most people"),
         ),
         way(
           "",
@@ -380,14 +368,13 @@ const screens = {
           tr("Private and free. One 1.9 GB download."),
           "local",
         ),
-        !prefs.hybridBuild &&
-          way(
-            "",
-            "key",
-            tr("Use an API key"),
-            tr("OpenAI, Google, OpenRouter, Vercel and more."),
-            "key",
-          ),
+        way(
+          "",
+          "key",
+          tr("Use an API key"),
+          tr("OpenAI, Google, OpenRouter, Vercel and more."),
+          "key",
+        ),
         way(
           "",
           "server",

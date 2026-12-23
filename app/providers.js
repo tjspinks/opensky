@@ -75,6 +75,7 @@ function takeProviderEnvironment(env) {
 }
 const liveModels = {
   hybrid: ["gpt-live-1.2"],
+  chatlive: ["gpt-live-1.2"],
   gemini: ["gemini-4-live", "gemini-3.8-live"],
   routerlive: ["google/gemini-3.8-live"],
 };
@@ -83,6 +84,7 @@ const defaults = {
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
   hybrid: liveModels.hybrid[0],
+  chatlive: liveModels.chatlive[0],
   vercel: "openai/gpt-6.1-terra",
   deepseek: "deepseek-flash",
   custom: "",
@@ -176,7 +178,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
     throw Error("Use a locally installed model.");
   if (liveModels[id] && !liveModels[id].includes(model))
     throw Error(
-      id === "hybrid"
+      id === "hybrid" || id === "chatlive"
         ? "Select GPT-Live-1.2."
         : "Select a supported Gemini Live model.",
     );

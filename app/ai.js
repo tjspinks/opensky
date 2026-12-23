@@ -180,6 +180,7 @@ const serviceFor = (connection) =>
   services.find((s) => s.models.some((m) => m.connection === connection));
 const own = {
   chatgpt: "ChatGPT",
+  chatlive: "ChatGPT",
   custom: "Your server",
   ollama: "Ollama",
   studio: "MonstarX Studio",
@@ -195,7 +196,9 @@ const known = [
 ];
 const modelName = (id) => known.find((m) => m.id === id)?.name || id || "";
 const isLive = (connection) =>
-  ["api", "hybrid", "gemini", "routerlive", "minicpm"].includes(connection);
+  ["api", "hybrid", "chatlive", "gemini", "routerlive", "minicpm"].includes(
+    connection,
+  );
 // A live model next to one that keeps speech here, for the same key.
 function livePair(connection) {
   const models = serviceFor(connection)?.models || [];

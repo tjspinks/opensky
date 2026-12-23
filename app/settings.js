@@ -2,7 +2,7 @@
 // can't be saved, the control goes back and the page says why.
 let page = "";
 const followsWindow = () =>
-  prefs.provider !== "hybrid" &&
+  !["hybrid", "chatlive"].includes(prefs.provider) &&
   prefs.screens?.some((s) => s.id === "auto" && s.selected);
 const here = () =>
   tr(
@@ -102,7 +102,7 @@ function aiLine() {
 }
 function aiStatus() {
   const id = prefs.provider;
-  if (id === "chatgpt") return tr("Signed in");
+  if (id === "chatgpt" || id === "chatlive") return tr("Signed in");
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
@@ -240,13 +240,25 @@ const pages = {
   ai() {
     const service = serviceFor(prefs.provider);
     const chat = prefs.provider === "chatgpt";
-    const list = chat
-      ? chatModels.map((m) => ({ ...m, connection: "chatgpt" }))
-      : (service?.models || []).filter((m) =>
-          m.connection === "hybrid"
-            ? prefs.platform === "darwin"
-            : !m.live || m.id === prefs.model,
-        );
+    const list =
+      chat || prefs.provider === "chatlive"
+        ? chatModels.map((m) => ({ ...m, connection: "chatgpt" }))
+        : (service?.models || []).filter((m) =>
+            m.connection === "hybrid"
+              ? prefs.platform === "darwin"
+              : !m.live || m.id === prefs.model,
+          );
+    if (
+      (chat || prefs.provider === "chatlive") &&
+      prefs.hybridBuild &&
+      prefs.platform === "darwin"
+    )
+      list.push({
+        connection: "chatlive",
+        id: "gpt-live-1.2",
+        name: "GPT-Live 1.2 · ChatGPT",
+        detail: "Uses your plan. Shares voice and screen until you stop.",
+      });
     const current = prefs.provider + " " + prefs.model;
     const key = (m) => m.connection + " " + m.id;
     if (prefs.model && !list.some((m) => key(m) === current))
@@ -414,7 +426,7 @@ const pages = {
       ),
       section("language", tr("Language"), languageName(prefs.language)),
       prefs.voice &&
-        prefs.provider !== "hybrid" &&
+        !["hybrid", "chatlive"].includes(prefs.provider) &&
         toggles(
           tr("Start listening when Opensky opens"),
           prefs.hears === "ai" &&

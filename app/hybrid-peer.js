@@ -1,4 +1,4 @@
-// Lives in the sandboxed bar. Only the main process can create a paid session.
+// Lives in the sandboxed bar. Only the main process can negotiate a session.
 function hybridPeer({ token, mic, display, bridge, failed }) {
   const peer = new RTCPeerConnection();
   const channel = peer.createDataChannel("oai-events");
@@ -60,6 +60,8 @@ function hybridPeer({ token, mic, display, bridge, failed }) {
         [
           "session.started",
           "session.closed",
+          "input_transcript.added",
+          "delegation.created",
           "session.input_transcript.delta",
           "session.delegation.created",
           "error",

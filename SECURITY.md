@@ -61,7 +61,7 @@ Use [trusted local servers](docs/local.md). Disable Ollama cloud features and St
 
 ### While GPT-Live Hybrid is listening on Mac
 
-OpenAI receives the selected display and microphone over WebRTC, including during silence. The action planner sends user transcript text and fresh screen images to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).
+OpenAI receives the selected display and microphone over WebRTC, including during silence. In ChatGPT mode, two temporary Codex threads handle realtime voice and desktop planning. Only the planner gets the desktop tool. It receives the spoken request text and fresh screen images. Codex manages authentication and may keep local logs. This mode never reads the saved API key. In API key mode, the planner sends the same inputs to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).
 
 ### While Gemini Live is listening
 

@@ -368,7 +368,10 @@ async function startVoice(automatic, trialId) {
   if (v !== version || !session) return;
   voice = true;
   if (session.hybrid)
-    show("working", tr("Connecting to {service}", { service: "OpenAI" }));
+    show(
+      "working",
+      tr("Connecting to {service}", { service: serviceName(prefs.provider) }),
+    );
   else show("listening");
   const mic = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },

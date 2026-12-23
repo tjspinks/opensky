@@ -1,6 +1,8 @@
 // GPT-Live owns the conversation. Only a new spoken request paired with a
-// client delegation can start the existing screenshot-bound Responses loop.
+// client delegation can start the existing screenshot-bound action loop.
 const { randomUUID } = require("node:crypto");
+const { Subscription } = require("./codex");
+const { CodexLive } = require("./codex-live");
 const { OpenAI } = require("./openai");
 const { defaults } = require("./providers");
 
@@ -14,18 +16,23 @@ const instructions = [
 ].join(" ");
 
 class Hybrid {
-  constructor(key, callbacks, request = fetch) {
+  constructor(key, callbacks, request = fetch, Transport) {
+    this.subscription = callbacks.provider === "chatlive";
+    if (this.subscription) key = null;
     this.callbacks = callbacks;
-    this.request = request;
+    this.request = this.subscription ? undefined : request;
     this.key = key;
     this.lifetime = new AbortController();
     this.seen = new Set();
     this.clearTurn();
-    this.planner = new OpenAI(
+    const Planner = this.subscription ? Subscription : OpenAI;
+    this.planner = new Planner(
       key,
       {
         ...callbacks,
         model: defaults.openai,
+        speed: "",
+        selected: undefined,
         done: (answer) => {
           if (this.closed) return;
           const id = this.running;
@@ -36,8 +43,9 @@ class Hybrid {
         },
         error: (reason) => this.fail(reason),
       },
-      request,
+      this.subscription ? Transport : request,
     );
+    this.Transport = Transport;
   }
   start() {
     if (this.closed || this.token) throw Error("Voice session unavailable.");
@@ -57,6 +65,25 @@ class Hybrid {
     )
       throw Error("GPT-Live needs microphone audio and H.264 screen video.");
     this.offered = true;
+    if (this.subscription) {
+      try {
+        await this.planner.ready;
+        if (this.closed) throw Error();
+        this.voice = new CodexLive(
+          (message) => this.fail(message),
+          this.Transport,
+        );
+        const answer = await this.voice.offer(sdp, instructions);
+        if (this.closed) throw Error();
+        this.negotiated = true;
+        return answer;
+      } catch {
+        this.close();
+        throw Error(
+          "GPT-Live couldn’t connect through ChatGPT. Check your plan and Codex version.",
+        );
+      }
+    }
     let response;
     try {
       response = await this.request(endpoint, {
@@ -102,6 +129,11 @@ class Hybrid {
     );
   }
   send(type, id, content) {
+    if (this.subscription) {
+      if (type === "session.commentary.append" && content)
+        this.voice?.speak(content);
+      return;
+    }
     this.callbacks.hybridSend(this.token, {
       type,
       event_id: randomUUID(),
@@ -110,7 +142,39 @@ class Hybrid {
     });
   }
   receive(event) {
-    if (this.closed || !this.session) return;
+    if (this.closed) return;
+    // The Codex peer announces the session ID in-band on this token's
+    // negotiated data channel. The API instead returns it with the offer.
+    if (
+      this.subscription &&
+      this.negotiated &&
+      !this.session &&
+      event?.type === "session.started" &&
+      typeof event.session?.id === "string"
+    )
+      this.session = event.session.id;
+    if (!this.session) return;
+    if (
+      this.subscription &&
+      event?.type === "input_transcript.added" &&
+      event.item?.type === "input_transcript"
+    )
+      event = {
+        type: "session.input_transcript.delta",
+        delta: event.item.text,
+        start_ms: event.start_ms,
+        end_ms: event.end_ms,
+      };
+    if (
+      this.subscription &&
+      event?.type === "delegation.created" &&
+      event.item?.type === "delegation"
+    )
+      event = {
+        type: "session.delegation.created",
+        delegation: event.item,
+        offset_ms: event.offset_ms,
+      };
     if (event?.type === "session.started") {
       if (event.session?.id !== this.session)
         return this.fail("Unexpected GPT-Live session.");
@@ -213,7 +277,9 @@ class Hybrid {
     this.planner.interrupt();
   }
   close() {
+    if (this.closed) return;
     this.closed = true;
+    this.voice?.close();
     this.clearTurn();
     this.lifetime.abort();
     this.planner.close();

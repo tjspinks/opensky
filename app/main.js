@@ -82,6 +82,7 @@ const {
   readKey,
   saveConfig,
   codexModels,
+  defaults,
   liveModels,
   slots,
   reviewLevel,
@@ -892,7 +893,7 @@ function settings() {
     startedAtLogin,
     voice: config.voice !== false,
     autoListen:
-      connection !== "hybrid" &&
+      !["hybrid", "chatlive"].includes(connection) &&
       listensOnOpen(config, {
         voiceHere: !!whisper,
         direct: hearsDirectly(),
@@ -1051,7 +1052,7 @@ handle("connect", async (choice) => {
   const { connection, model, key = "", address } = choice || {};
   if (typeof key !== "string" || typeof model !== "string")
     throw Error("Choose a model first.");
-  if (connection === "hybrid" && !mac)
+  if (["hybrid", "chatlive"].includes(connection) && !mac)
     throw Error("GPT-Live currently needs a Mac.");
   const same = connection === provider() && config.provider;
   const prepare = () =>
@@ -1076,7 +1077,10 @@ handle("connect", async (choice) => {
   const secret = readKey(connection, next, safeStorage, providerEnv);
   // Setup chooses from the signed-in catalog. A ChatGPT shortcut in
   // Settings can name a model this account doesn't offer.
-  const checkModel = same && connection === "chatgpt";
+  const checkModel =
+    (same && connection === "chatgpt") ||
+    connection === "chatlive" ||
+    (provider() === "chatlive" && connection === "chatgpt");
   // Setup tests the selection before sending the address. More models in
   // Settings reuses the saved address and has only fetched the catalogue.
   const checkLocal =
@@ -1092,7 +1096,12 @@ handle("connect", async (choice) => {
     try {
       if (checkModel) {
         const available = await account(false);
-        if (!available.some((m) => m.id === model))
+        if (
+          !available.some(
+            (m) =>
+              m.id === (connection === "chatlive" ? defaults.openai : model),
+          )
+        )
           throw Error("Select an available ChatGPT vision model in Settings.");
       } else if (checkLocal) {
         const { models } = await inspectServer(
@@ -3013,6 +3022,7 @@ function connect() {
     google: Google,
     api: Live,
     hybrid: Hybrid,
+    chatlive: Hybrid,
     gemini: Gemini,
     routerlive: Gemini,
     here: LocalVision,
@@ -3242,7 +3252,7 @@ function connect() {
       )
         phase = working ? "request" : "listening";
       // A picture from a moment ago comes with the counts from back then.
-      const { frame, hands } = (mode !== "hybrid" &&
+      const { frame, hands } = (!["hybrid", "chatlive"].includes(mode) &&
         !windowOnly.active &&
         background !== true &&
         guard.takeFrame()) || {
@@ -3359,7 +3369,8 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
   }
 });
 async function startListening(requested, automatic) {
-  if (provider() === "hybrid" && (automatic || !mac)) return;
+  if (["hybrid", "chatlive"].includes(provider()) && (automatic || !mac))
+    return;
   if (windowOnly.active) {
     if (!automatic)
       end("note", tr("Type your request while One window only is on."));
