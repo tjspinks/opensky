@@ -776,7 +776,7 @@ A way to click by voice without describing anything. Say “Show numbers” and 
 | **NUM-1** | Up to 48 numbers, for 20 seconds. |
 | **NUM-2** | A number is used once. After that, or if the window changes, ask for new ones. Hiding the numbers or asking for a new list cancels any earlier lookup or pending preview. |
 | **NUM-3** | Clicking a number always asks first and shows which button it is. Speech can mishear a number. |
-| **NUM-4** | A number that isn’t there is never guessed, and never passed on to an AI. **Try again** and **Carry on** keep a numbered selection local even after the numbers disappear. |
+| **NUM-4** | A number that isn’t there is never guessed, and never passed on to an AI. **Try again** and **Carry on** keep a numbered selection local even after the numbers disappear. Without numbers on the screen, a request that names something, such as “Click three dots” or “Click one of the results”, is no selection and goes to the AI. |
 | **NUM-5** | Buttons with an unclear position are left out instead of getting a wrong number. |
 
 ### Screens
