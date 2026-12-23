@@ -1,4 +1,36 @@
 const korean = {
+  Subscription: "구독",
+  "ChatGPT, Copilot, Antigravity or Ollama Cloud":
+    "ChatGPT, Copilot, Antigravity 또는 Ollama Cloud",
+  "Use a subscription": "구독 사용",
+  "ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud.":
+    "ChatGPT, GitHub Copilot, Google Antigravity 또는 Ollama Cloud를 사용하세요.",
+  "Connect your account": "계정 연결",
+  "Already signed in? Choose Connect.": "이미 로그인했다면 연결을 선택하세요.",
+  "See Terminal": "터미널 확인",
+  "Sign in via Terminal": "터미널에서 로그인",
+  "Your requests and screenshots go to {service}. Voice is transcribed on your Mac. Plan limits and overages may apply.":
+    "요청과 스크린샷을 {service}에 보냅니다. 음성은 Mac에서 텍스트로 변환됩니다. 요금제 한도와 초과 요금이 적용될 수 있습니다.",
+  "Install or update the official client": "공식 앱 설치 또는 업데이트",
+  "Open the provider’s guide": "서비스 제공업체의 안내서 열기",
+  "Sign in with your plan": "구독 계정으로 로그인",
+  Plans: "구독 목록",
+  "Choose the account you want to connect. No API key required.":
+    "연결할 계정을 선택하세요. API 키는 필요하지 않습니다.",
+  "Use Codex for screen questions or live voice.":
+    "Codex로 화면에 대해 질문하거나 실시간으로 대화하세요.",
+  "Other ways to connect": "다른 연결 방법",
+  "Use live voice and screen": "실시간 음성 및 화면 공유",
+  "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
+    "{model}로 계속하거나 중지할 때까지 음성과 화면을 공유하세요. 실시간 응답에 스크린샷이 사용될 수 있습니다.",
+  "Use your Copilot plan through GitHub’s CLI.":
+    "GitHub CLI로 Copilot 구독을 사용하세요.",
+  "Use your Google AI plan through Antigravity CLI.":
+    "Antigravity CLI로 Google AI 구독을 사용하세요.",
+  "Use your cloud plan through the Ollama app.":
+    "Ollama 앱으로 클라우드 구독을 사용하세요.",
+  "Uses your plan. Shares voice and screen until you stop.":
+    "구독을 사용합니다. 중지할 때까지 음성과 화면을 공유합니다.",
   "Paused · Open the app in Wayland mode to type.":
     "일시 정지 · 입력하려면 앱을 Wayland 모드로 여세요.",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -920,6 +952,38 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Subscription: "订阅",
+  "ChatGPT, Copilot, Antigravity or Ollama Cloud":
+    "ChatGPT、Copilot、Antigravity 或 Ollama Cloud",
+  "Use a subscription": "使用订阅",
+  "ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud.":
+    "ChatGPT、GitHub Copilot、Google Antigravity 或 Ollama Cloud。",
+  "Connect your account": "连接你的账号",
+  "Already signed in? Choose Connect.": "已登录？请选择“连接”。",
+  "See Terminal": "查看终端",
+  "Sign in via Terminal": "通过终端登录",
+  "Your requests and screenshots go to {service}. Voice is transcribed on your Mac. Plan limits and overages may apply.":
+    "请求和截屏将发送到 {service}。语音在 Mac 上转为文字。套餐可能有用量限制和超额费用。",
+  "Install or update the official client": "安装或更新官方客户端",
+  "Open the provider’s guide": "打开服务商指南",
+  "Sign in with your plan": "使用订阅账号登录",
+  Plans: "订阅列表",
+  "Choose the account you want to connect. No API key required.":
+    "选择要连接的账号。无需 API 密钥。",
+  "Use Codex for screen questions or live voice.":
+    "用 Codex 询问屏幕内容或实时语音对话。",
+  "Other ways to connect": "其他连接方式",
+  "Use live voice and screen": "使用实时语音和屏幕共享",
+  "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
+    "继续使用 {model}，或共享语音和屏幕直到你停止。实时回答可能会使用截屏。",
+  "Use your Copilot plan through GitHub’s CLI.":
+    "通过 GitHub 的命令行工具使用 Copilot 订阅。",
+  "Use your Google AI plan through Antigravity CLI.":
+    "通过 Antigravity CLI 使用 Google AI 订阅。",
+  "Use your cloud plan through the Ollama app.":
+    "通过 Ollama 应用使用云端订阅。",
+  "Uses your plan. Shares voice and screen until you stop.":
+    "使用你的套餐。共享语音和屏幕，直到你停止。",
   "Paused · Open the app in Wayland mode to type.":
     "已暂停 · 请以 Wayland 模式打开应用以便输入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -1839,6 +1903,38 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  Subscription: "訂閱",
+  "ChatGPT, Copilot, Antigravity or Ollama Cloud":
+    "ChatGPT、Copilot、Antigravity 或 Ollama Cloud",
+  "Use a subscription": "使用訂閱",
+  "ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud.":
+    "ChatGPT、GitHub Copilot、Google Antigravity 或 Ollama Cloud。",
+  "Connect your account": "連接你的帳號",
+  "Already signed in? Choose Connect.": "已登入？請選擇「連接」。",
+  "See Terminal": "查看終端機",
+  "Sign in via Terminal": "透過終端機登入",
+  "Your requests and screenshots go to {service}. Voice is transcribed on your Mac. Plan limits and overages may apply.":
+    "要求和螢幕截圖會傳送至 {service}。語音會在 Mac 上轉為文字。方案可能有用量限制和超額費用。",
+  "Install or update the official client": "安裝或更新官方用戶端",
+  "Open the provider’s guide": "開啟服務商指南",
+  "Sign in with your plan": "使用訂閱帳號登入",
+  Plans: "訂閱清單",
+  "Choose the account you want to connect. No API key required.":
+    "選擇要連接的帳號。無需 API 金鑰。",
+  "Use Codex for screen questions or live voice.":
+    "用 Codex 詢問螢幕內容或即時語音對話。",
+  "Other ways to connect": "其他連接方式",
+  "Use live voice and screen": "使用即時語音和螢幕共享",
+  "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
+    "繼續使用 {model}，或分享語音和螢幕直到你停止。即時回答可能會使用螢幕截圖。",
+  "Use your Copilot plan through GitHub’s CLI.":
+    "透過 GitHub 的命令列工具使用 Copilot 訂閱。",
+  "Use your Google AI plan through Antigravity CLI.":
+    "透過 Antigravity CLI 使用 Google AI 訂閱。",
+  "Use your cloud plan through the Ollama app.":
+    "透過 Ollama App 使用雲端訂閱。",
+  "Uses your plan. Shares voice and screen until you stop.":
+    "使用你的方案。分享語音和螢幕，直到你停止。",
   "Paused · Open the app in Wayland mode to type.":
     "已暫停 · 請以 Wayland 模式開啟應用程式以便輸入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":

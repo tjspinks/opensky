@@ -1,3 +1,4 @@
+const { plans } = require("./ai");
 const { conversation } = require("./conversation");
 const {
   LocalCommands,
@@ -145,7 +146,8 @@ class LocalVision {
     this.history = [];
     // Opensky's own model speaks the same protocol as Studio.
     this.here = this.provider === "here";
-    this.studio = this.here || this.provider === "studio";
+    this.plan = Object.hasOwn(plans, this.provider);
+    this.studio = this.plan || this.here || this.provider === "studio";
     this.rate = 16000;
     this.speech = new Speech(
       () => {
@@ -172,6 +174,10 @@ class LocalVision {
     this.speech.push(bytes);
   }
   async complete(messages, point, signal, options = {}) {
+    if (this.plan) {
+      const { planRequest } = require("./plan-client");
+      return planRequest(this.provider, messages, signal, this.request);
+    }
     const { textOnly = false, schema = strict(this) } = options;
     const { studio, here } = this;
     const url = here
@@ -347,8 +353,24 @@ class LocalVision {
         retry;
       for (let i = 0; i < 20; i++) {
         this.arm();
-        this.status(dialogue ? "Thinking locally…" : "Looking…");
-        if (this.here) await this.server();
+        this.status(
+          dialogue
+            ? this.plan
+              ? "Thinking…"
+              : "Thinking locally…"
+            : "Looking…",
+        );
+        if (this.plan) {
+          if (this.model !== plans[this.provider].model)
+            throw Error("Choose your subscription in Settings.");
+          if (this.provider === "ollamacloud")
+            await require("./plan-client").planRequest(
+              this.provider,
+              null,
+              signal,
+              this.request,
+            );
+        } else if (this.here) await this.server();
         else if (studio) {
           if ((await studioModel(this.request, signal)) !== this.model)
             throw Error(
@@ -398,7 +420,7 @@ class LocalVision {
                 images: [frame.split(",")[1]],
               },
         );
-        this.status("Thinking locally…");
+        this.status(this.plan ? "Thinking…" : "Thinking locally…");
         const beforeAction = this.showStop?.();
         const content = await this.complete(messages, !!target, signal);
         if (signal.aborted) return;
@@ -414,7 +436,9 @@ class LocalVision {
           reply = JSON.parse(content);
         } catch {
           throw Error(
-            "The local model didn’t return valid JSON. Try a shorter request or a different model.",
+            this.plan
+              ? "The subscription model returned an invalid reply. Opensky stopped."
+              : "The local model didn’t return valid JSON. Try a shorter request or a different model.",
           );
         }
         // Opensky's own server sends one or the other, never both.

@@ -178,7 +178,34 @@ function recognize(value) {
 }
 const serviceFor = (connection) =>
   services.find((s) => s.models.some((m) => m.connection === connection));
+// Subscriptions use a signed-in vendor client, never an API key slot.
+const plans = {
+  copilot: {
+    name: "GitHub Copilot",
+    model: "auto",
+    binary: "copilot",
+    detail: "Use your Copilot plan through GitHub’s CLI.",
+    login: "copilot login --web-flow",
+  },
+  antigravity: {
+    name: "Google Antigravity",
+    model: "default",
+    binary: "agy",
+    detail: "Use your Google AI plan through Antigravity CLI.",
+    login: "agy acp --login",
+  },
+  ollamacloud: {
+    name: "Ollama Cloud",
+    model: "gemma4:cloud",
+    binary: "ollama",
+    detail: "Use your cloud plan through the Ollama app.",
+    login: "ollama signin && ollama pull gemma4:cloud",
+  },
+};
 const own = {
+  ...Object.fromEntries(
+    Object.entries(plans).map(([id, plan]) => [id, plan.name]),
+  ),
   chatgpt: "ChatGPT",
   chatlive: "ChatGPT",
   custom: "Your server",
@@ -209,6 +236,7 @@ function livePair(connection) {
 if (typeof module !== "undefined")
   module.exports = {
     services,
+    plans,
     browsable,
     chatModels,
     recognize,

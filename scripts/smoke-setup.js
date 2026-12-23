@@ -114,6 +114,43 @@ module.exports = async function checkSetup({
   await run('view.querySelector(".foot .rnd").click()');
   await title("Choose your AI");
 
+  // Exercise the Mac subscription choices without opening any vendor login.
+  if (mac) {
+    await run(
+      'prefs.hybridBuild=true; go("ai"); view.querySelector(".way.big").click()',
+    );
+    await title("Use a subscription");
+    assert.deepEqual(
+      await run(
+        'Array.from(view.querySelectorAll("button.ln"),b=>b.firstChild.firstChild.textContent)',
+      ),
+      ["ChatGPT", "GitHub Copilot", "Google Antigravity", "Ollama Cloud"],
+    );
+    for (const [index, name] of [
+      "GitHub Copilot",
+      "Google Antigravity",
+      "Ollama Cloud",
+    ].entries()) {
+      await run(
+        'view.querySelectorAll("button.ln")[' + (index + 1) + "].click()",
+      );
+      await title(name);
+      assert(
+        await run(
+          'view.textContent.includes("Sign in via Terminal") && !$("next").disabled',
+        ),
+      );
+      assert(
+        await run(
+          'document.body.scrollWidth<=innerWidth && view.querySelector(".foot").scrollWidth <= view.querySelector(".foot").clientWidth+1',
+        ),
+      );
+      await run('view.querySelector(".foot .link").click()');
+      await title("Use a subscription");
+    }
+    await run('prefs.hybridBuild=false;go("ai")');
+    await title("Choose your AI");
+  }
   // A key names its service, and is checked only with that one.
   await run('go("key")');
   const type = (value) =>

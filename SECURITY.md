@@ -59,6 +59,12 @@ The macOS and Windows apps include a Whisper server. It starts when you first us
 
 Use [trusted local servers](docs/local.md). Disable Ollama cloud features and Studio network sharing for offline use. Opensky restricts these requests to IPv4 loopback, rejects redirects and checks model metadata. The checks can catch a wrong server or model. They can’t authenticate another program running under your account. Keep other users and untrusted software away from the ports. The initial model and server downloads require internet access.
 
+### Other subscriptions in Mac Hybrid
+
+GitHub Copilot and Google Antigravity run their installed CLI through ACP over standard input and output. Opensky sends the user request, conversation context and relevant screen image. The client starts in a new temporary directory with a limited environment. Opensky supplies no MCP servers, refuses agent permission requests and stops on tool events. Only a validated JSON proposal may reach Opensky’s existing action checks. The separate client can still apply its own account configuration, logging, hooks, sandbox and retention policies. Use trusted installations and review client settings. Ollama Cloud sends to the local daemon on 127.0.0.1 port 11434 with a fixed cloud model. Local Ollama still rejects cloud models. All three transcribe voice locally.
+
+**Sign in via Terminal** opens a private temporary command file for the selected client. Its command comes from a fixed list. No model output, user-entered text, API key or login token is interpolated. Login and credential storage belong to the official client. **Connect** checks availability before changing providers. A failed check leaves the previous provider selected.
+
 ### While GPT-Live Hybrid is listening on Mac
 
 OpenAI receives the selected display and microphone over WebRTC, including during silence. In ChatGPT mode, two temporary Codex threads handle realtime voice and desktop planning. Only the planner gets the desktop tool. It receives the spoken request text and fresh screen images. Codex manages authentication and may keep local logs. This mode never reads the saved API key. In API key mode, the planner sends the same inputs to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).

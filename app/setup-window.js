@@ -18,6 +18,7 @@ const steps = [
   "voice",
   "ai",
   "chatgpt",
+  "plans",
   "local",
   "key",
   "server",

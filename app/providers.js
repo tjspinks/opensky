@@ -1,3 +1,4 @@
+const { plans } = require("./ai");
 const { languageCode } = require("./languages");
 const { localModel, studioId } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
@@ -80,6 +81,9 @@ const liveModels = {
   routerlive: ["google/gemini-3.8-live"],
 };
 const defaults = {
+  ...Object.fromEntries(
+    Object.entries(plans).map(([id, plan]) => [id, plan.model]),
+  ),
   openai: "gpt-6.1-terra",
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
@@ -163,6 +167,7 @@ function readKey(id, config, storage, env = process.env) {
 
 function validModel(id, model) {
   if (typeof model !== "string") return false;
+  if (Object.hasOwn(plans, id)) return model === plans[id].model;
   if (id === "studio") return studioId(model);
   if (id === "minicpm" || id === "here") return model === defaults[id];
   // A custom ID is sent as a JSON string. Gateways can use names like @org/model+vision.
@@ -216,6 +221,8 @@ function saveConfig(config, prefs, storage, env = process.env) {
         ? prefs.autoListen
         : config.autoListen,
   };
+  if (config.provider !== id && Object.hasOwn(plans, id))
+    next.autoListen = false;
   if (connectionChanged && next.reviewMode === "never")
     next.reviewMode = "matters";
   if (id === "custom") {

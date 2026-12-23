@@ -33,6 +33,7 @@ const heights = {
   voice: 0.12,
   ai: 0.24,
   chatgpt: 0.24,
+  plans: 0.24,
   local: 0.24,
   key: 0.24,
   server: 0.24,
@@ -53,6 +54,7 @@ const path = () => [
 const place = {
   voice: "mic",
   chatgpt: "ai",
+  plans: "ai",
   local: "ai",
   key: "ai",
   server: "ai",
@@ -332,6 +334,7 @@ const screens = {
     }, 8000);
   },
   ai() {
+    const subscriptions = prefs.hybridBuild && mac();
     const way = (kind, icon, title, text, next, badge) =>
       h(
         "button.way" + (kind ? "." + kind : ""),
@@ -354,11 +357,13 @@ const screens = {
         way(
           "big",
           "chat",
-          tr("Use ChatGPT"),
-          tr(
-            "Sign in with the account you have. Requests count toward your plan.",
-          ),
-          "chatgpt",
+          subscriptions ? tr("Use a subscription") : tr("Use ChatGPT"),
+          subscriptions
+            ? tr("ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud.")
+            : tr(
+                "Sign in with the account you have. Requests count toward your plan.",
+              ),
+          subscriptions ? "plans" : "chatgpt",
           tr("Best for most people"),
         ),
         way(
@@ -393,6 +398,95 @@ const screens = {
             )
           : link(tr("Decide later"), after),
       ),
+    );
+  },
+  plans() {
+    if (!prefs.hybridBuild || !mac()) return go("ai");
+    const showPlan = (id) => {
+      const plan = plans[id];
+      const mine = ++token;
+      const status = line(
+        "",
+        tr("Connect your account"),
+        tr("Already signed in? Choose Connect."),
+      );
+      const attempt = async (login) => {
+        if (mine !== token) return;
+        next.disabled = sign.disabled = true;
+        status.state("go", tr("Checking…"));
+        try {
+          if (login) {
+            await sky.invoke("planLogin", id);
+            status.state("ok", tr("See Terminal"));
+          } else {
+            const saved = await sky.invoke("connect", {
+              connection: id,
+              model: plan.model,
+            });
+            if (mine !== token || !saved) return;
+            prefs = saved;
+            after();
+          }
+        } catch (error) {
+          if (mine === token) {
+            status.state("no", "");
+            $("sub").textContent = reason(error);
+          }
+        } finally {
+          next.disabled = sign.disabled = false;
+        }
+      };
+      const next = primary(tr("Connect"), () => attempt(false));
+      const sign = link(tr("Sign in via Terminal"), () => attempt(true));
+      show(
+        copy(
+          plan.name,
+          tr(
+            "Your requests and screenshots go to {service}. Voice is transcribed on your Mac. Plan limits and overages may apply.",
+            { service: plan.name },
+          ),
+          true,
+        ),
+        h(
+          ".card.in.d2",
+          null,
+          opens(
+            tr("Install or update the official client"),
+            tr("Open the provider’s guide"),
+            () => sky.invoke("getKey", id),
+          ),
+          line("", tr("Sign in with your plan"), plan.login),
+          status,
+        ),
+        foot(
+          link(tr("Plans"), () => {
+            if (!next.disabled) go("plans");
+          }),
+          sign,
+          next,
+        ),
+      );
+      next.focus();
+    };
+    show(
+      copy(
+        tr("Use a subscription"),
+        tr("Choose the account you want to connect. No API key required."),
+        true,
+      ),
+      h(
+        ".card.in.d2",
+        null,
+        opens(
+          "ChatGPT",
+          tr("Use Codex for screen questions or live voice."),
+          () => go("chatgpt"),
+        ),
+        ...Object.entries(plans).map(([id, plan]) =>
+          opens(plan.name, tr(plan.detail), () => showPlan(id)),
+        ),
+      ),
+      foot(link(tr("Other ways to connect"), () => go("ai"))),
     );
   },
   async chatgpt() {
@@ -467,9 +561,34 @@ const screens = {
       });
       if (!current()) return;
       pick.state("ok", modelName(best.id));
+      const canShare =
+        prefs.hybridBuild &&
+        mac() &&
+        models.some((m) => m.id === "gpt-6.1-terra");
+      if (canShare) {
+        const live = link(tr("Use live voice and screen"), async () => {
+          live.disabled = next.disabled = true;
+          try {
+            const saved = await sky.invoke("connect", {
+              connection: "chatlive",
+              model: "gpt-live-1.2",
+            });
+            if (!saved || !current()) return;
+            prefs = saved;
+            after();
+          } catch (e) {
+            if (current()) $("sub").textContent = reason(e);
+          } finally {
+            live.disabled = next.disabled = false;
+          }
+        });
+        next.before(live);
+      }
       view.querySelector("h1").textContent = tr("ChatGPT is connected");
       $("sub").textContent = tr(
-        "Opensky picked {model}. You can change it in Settings.",
+        canShare
+          ? "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots."
+          : "Opensky picked {model}. You can change it in Settings.",
         { model: modelName(best.id) },
       );
       next.disabled = false;

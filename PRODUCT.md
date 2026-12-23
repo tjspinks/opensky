@@ -4,7 +4,7 @@ Everything Opensky does, in one place: what each feature is for, how it behaves,
 
 It’s written for someone who joined today. You don’t need to know the code to follow it. If you do want the code, every feature ends with the files and tests behind it.
 
-This guide describes **Opensky 0.9.10**. The [Mac Hybrid build](docs/hybrid-mac.md) adds manual GPT-Live 1.2 screen sharing and voice, a separate screenshot-based action planner and local approval checks. Choose **GPT-Live 1.2 · ChatGPT** under **Settings → Your AI** for the experimental Codex connection. This uses the signed-in plan for voice and desktop actions with no API fallback. The separate API key option bills both services. Hybrid pins the display for a voice session and pauses both outgoing tracks for approval.
+This guide describes **Opensky 0.9.10**. The [Mac Hybrid build](docs/hybrid-mac.md) adds manual GPT-Live 1.2 screen sharing and voice, a separate screenshot-based action planner and local approval checks. In Mac setup, **Use a subscription** offers ChatGPT, GitHub Copilot, Google Antigravity and Ollama Cloud. Each uses its own official client. The last three use local transcription and on-demand screenshots. ChatGPT offers **Use live voice and screen** after sign-in or **GPT-Live 1.2 · ChatGPT** in **Settings → Your AI**. The live connection still depends on screenshots for verified screen answers. This uses the signed-in plan for voice and desktop actions with no API fallback. The separate API key option bills both services. Hybrid pins the display for a voice session and pauses both outgoing tracks for approval.
 
 **On this page**
 

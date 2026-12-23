@@ -102,6 +102,7 @@ function aiLine() {
 }
 function aiStatus() {
   const id = prefs.provider;
+  if (Object.hasOwn(plans, id)) return tr("Subscription");
   if (id === "chatgpt" || id === "chatlive") return tr("Signed in");
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
@@ -261,7 +262,11 @@ const pages = {
       });
     const current = prefs.provider + " " + prefs.model;
     const key = (m) => m.connection + " " + m.id;
-    if (prefs.model && !list.some((m) => key(m) === current))
+    if (
+      !Object.hasOwn(plans, prefs.provider) &&
+      prefs.model &&
+      !list.some((m) => key(m) === current)
+    )
       list.push({
         connection: prefs.provider,
         id: prefs.model,
@@ -396,7 +401,17 @@ const pages = {
         }),
       );
     return [
-      opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
+      prefs.hybridBuild && prefs.platform === "darwin"
+        ? opens(
+            tr("Subscription"),
+            tr("ChatGPT, Copilot, Antigravity or Ollama Cloud"),
+            setup("plans"),
+          )
+        : opens(
+            "ChatGPT",
+            tr("Uses the plan you already have"),
+            setup("chatgpt"),
+          ),
       opens(
         tr("On {computer}", { computer: here() }),
         tr("Private and free. One 1.9 GB download."),

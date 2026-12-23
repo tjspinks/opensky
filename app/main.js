@@ -101,7 +101,7 @@ const { computerCheck, desktopCommand } = require("./diagnostics");
 const { setOption } = require("./options");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
-const { serviceName, isLive } = require("./ai");
+const { serviceName, isLive, plans } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
 const { useConnectorFolder, installConnector } = require("./connector");
 const codex = require("./codex");
@@ -943,6 +943,20 @@ setupHandler("set", (event, name, value) => {
     throw Error("That setting couldn’t be changed.");
   return change(name, value);
 });
+setupHandler("planLogin", (event, id) => {
+  if (
+    !hybridBuild ||
+    !mac ||
+    !setup?.active ||
+    setup.step !== "plans" ||
+    !setup.owns(event) ||
+    event.sender !== setup.window.webContents ||
+    typeof id !== "string" ||
+    !Object.hasOwn(plans, id)
+  )
+    throw Error("Choose a subscription in Setup.");
+  return require("./plan-client").login(id);
+});
 handle("account", (login) => account(login === true));
 handle("checkUpdates", checkForUpdates);
 handle("startAtLogin", (enabled) => {
@@ -966,6 +980,7 @@ const onboard = (next) => ({
   reviewMode: next.reviewMode || reviewMode(),
 });
 function remember(step) {
+  connectionRequest++;
   const next = setOption(config, "setupStep", step);
   write(["practice", "ready"].includes(step) ? onboard(next) : next);
   presence?.refresh();
@@ -1054,6 +1069,17 @@ handle("connect", async (choice) => {
     throw Error("Choose a model first.");
   if (["hybrid", "chatlive"].includes(connection) && !mac)
     throw Error("GPT-Live currently needs a Mac.");
+  const plan = Object.hasOwn(plans, connection);
+  if (
+    plan &&
+    (!hybridBuild ||
+      !mac ||
+      !setup?.active ||
+      setup.step !== "plans" ||
+      key ||
+      address !== undefined)
+  )
+    throw Error("Choose a subscription through Mac setup.");
   const same = connection === provider() && config.provider;
   const prepare = () =>
     saveConfig(
@@ -1089,12 +1115,16 @@ handle("connect", async (choice) => {
     localServer(next.customBaseUrl) &&
     model !== config.models?.custom;
   if (
+    plan ||
     checkModel ||
     checkLocal ||
     (slots[connection] && connection !== "custom" && (key || !same))
   ) {
     try {
-      if (checkModel) {
+      if (plan) {
+        await require("./plan-client").planRequest(connection, null);
+        if (!setup?.active || setup.step !== "plans") return null;
+      } else if (checkModel) {
         const available = await account(false);
         if (
           !available.some(
@@ -3027,6 +3057,9 @@ function connect() {
     routerlive: Gemini,
     here: LocalVision,
     ollama: LocalVision,
+    copilot: LocalVision,
+    antigravity: LocalVision,
+    ollamacloud: LocalVision,
     studio: LocalVision,
     minicpm: MiniCPM,
     openrouter: config.routerAudio ? OpenRouter : OpenRouterText,
@@ -3274,6 +3307,10 @@ ipcMain.handle("settings", (event) => {
   if (ours(event)) return settings();
 });
 const links = {
+  copilot:
+    "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+  antigravity: "https://antigravity.google/docs/ide/extensions/acp/",
+  ollamacloud: "https://docs.ollama.com/quickstart",
   openai: "https://platform.openai.com/api-keys",
   google: "https://aistudio.google.com/apikey",
   openrouter: "https://openrouter.ai/settings/keys",
