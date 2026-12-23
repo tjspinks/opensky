@@ -88,7 +88,7 @@ Opensky waits for GNOME to confirm the pointer position before clicking. Questio
 
 **Typing in other languages.** GNOME can only press keys on your active keyboard layout. For other characters, Opensky pastes the text and then puts your clipboard back. If you copy something in the meantime, it keeps your new copy. If it can’t save what’s on the clipboard first, it doesn’t paste.
 
-**If typing pauses while something moves.** GNOME doesn’t say which window has the keyboard, so Opensky makes sure the whole shared screen still looks the same before it types. A video or animation anywhere on it can pause the request. Pause the video, then choose **Carry on**.
+**If typing pauses while something moves.** GNOME doesn’t say which window has the keyboard, so Opensky makes sure the whole shared screen still looks the same before it types. A video or animation anywhere on it can pause the request. Pause the video, then choose **Carry on**. A single change, such as a notification, doesn’t pause it if you left the mouse and keyboard alone. Opensky can look again, click the box and type.
 
 **If Electron reports a sandbox error**, keep the sandbox enabled. Ask your system administrator to check the sandbox policy for your installation.
 

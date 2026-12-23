@@ -535,6 +535,14 @@ const guard = new Guard({
     const frame = topFrame();
     return frame === undefined ? sharedArea() : frame;
   },
+  // GNOME can't count clicks, but it tells when somebody else presses a key or
+  // a button, and that ends the request. A click elsewhere moves the mouse too.
+  // X11 and Hyprland don't tell.
+  untouched: async (since) => {
+    if (!driver.gnome) return false;
+    sawPointer(await cursor());
+    return !driver.typing() && mouseMoved < since;
+  },
   bounds: () => {
     if (
       compositor ||
@@ -2346,7 +2354,8 @@ async function act(steps, localOnly = false, checkCapture) {
   try {
     const result = await runBatch(steps, localOnly, undefined, checkCapture);
     if (current === lesson && token === epoch) {
-      if (guard.unverified || guard.unverifiedClick) current.failed = true;
+      if (guard.unverified || guard.unverifiedClick || guard.skipped)
+        current.failed = true;
       else current.add(steps);
     }
     return result;
@@ -2367,7 +2376,25 @@ async function runBatch(steps, localOnly, resolveStep, checkCapture) {
     const hiding = hideThinkingBar();
     if (hiding) await hiding;
     if (token !== epoch || reviewing()) throw Error("Cancelled");
-    return await execute(steps, localOnly, resolveStep, checkCapture);
+    const progress = { index: 0, result: "" };
+    try {
+      return await execute(
+        steps,
+        localOnly,
+        resolveStep,
+        checkCapture,
+        progress,
+      );
+    } catch (error) {
+      // Only an AI that looks at the result can decide again.
+      const ai = !localOnly && !resolveStep && checkCapture;
+      const again = ai && token === epoch && !reviewing();
+      const ran = steps.slice(0, progress.index);
+      const said = again && (await guard.lookAgain(error, ran));
+      if (!said || token !== epoch) throw error;
+      // What it learned about the steps before still counts.
+      return [progress.result, said].filter(Boolean).join(" ");
+    }
   } finally {
     if (executing === token) executing = undefined;
   }
@@ -2448,7 +2475,7 @@ async function soundsClear(signal) {
     signal.throwIfAborted();
   }
 }
-async function execute(steps, localOnly, resolveStep, checkCapture) {
+async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   checkCapture?.();
   if (windowOnly.active) scopedBatch(steps);
   if (typedDuringVoice()) guard.concurrent = true;
@@ -2555,6 +2582,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
     return true;
   };
   for (const [index, step] of steps.entries()) {
+    Object.assign(progress, { index, result });
     await soundsClear(signal);
     away = background = physical = false;
     if (steering) watchPointer(last);
@@ -3178,12 +3206,15 @@ function connect() {
     done: (message) =>
       message.startsWith("Paused · ")
         ? stop(message)
-        : finish(
-            tr(message),
-            acted && message.length <= 48 && !/[\n?]/.test(message)
-              ? "done"
-              : "reply",
-          ),
+        : // It ended without a word although a step is still missing.
+          guard.unfinished && /^done[.!]?$/i.test(message)
+          ? stop("Paused · The target changed. Ask again.")
+          : finish(
+              tr(message),
+              acted && message.length <= 48 && !/[\n?]/.test(message)
+                ? "done"
+                : "reply",
+            ),
     // A door or a cough isn't a request that went wrong.
     missed: (brief) =>
       finish(brief ? "" : tr("Didn’t catch that. Try again?"), "missed"),

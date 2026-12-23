@@ -101,6 +101,7 @@ class View {
   #source;
   #run;
   #bounds;
+  #last;
 
   constructor(client) {
     this.#client = client;
@@ -185,11 +186,18 @@ class View {
     return this.#run?.forComparison?.(steps) ?? steps;
   }
 
+  // Whether those steps may come again, because they weren't sent. See lookAgain
+  // in guard.js.
+  get unsent() {
+    return !!this.#last?.unsent?.();
+  }
+
   act(steps) {
     const run = this.#run;
     this.#run = this.#source = null;
     if (typeof run !== "function")
       throw Error("Paused · The target changed. Ask again.");
+    this.#last = run;
     return run(steps);
   }
 }
