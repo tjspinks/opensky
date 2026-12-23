@@ -69,8 +69,15 @@ globalThis.fetch = async (address, options) => {
   asked++;
   log("the AI is asked");
   await wait(thinks);
-  const { content } = JSON.parse(options.body).messages.at(-1);
-  const done = content.some?.(({ text }) => text?.startsWith("Updated"));
+  const { messages } = JSON.parse(options.body);
+  const { content } = messages.at(-1);
+  // It decides the same again when nothing was sent.
+  const unsent = messages
+    .findLast(({ role }) => role === "tool")
+    ?.content.includes("was not sent");
+  if (unsent) log("the AI hears that nothing was sent");
+  const done =
+    !unsent && content.some?.(({ text }) => text?.startsWith("Updated"));
   const picture = content.find?.(({ image_url }) => image_url)?.image_url.url;
   const { width, height } = nativeImage.createFromDataURL(picture).getSize();
   seen = width / height;
@@ -351,6 +358,26 @@ async function verify() {
     await listen();
     await speak();
   });
+  // They go on to the button with Tab. The text must not follow them there, and
+  // the place of the click looks the same.
+  if (linux)
+    await scenario(
+      "pressing a key right after such a click",
+      { ends: "notice", text: "" },
+      async () => {
+        await listen();
+        await speak();
+        const there = `x:${editor.x} y:${editor.y} `;
+        await until(
+          () => xdotool("getmouselocation").startsWith(there),
+          "Opensky's click",
+        );
+        await wait(150);
+        xdotool("key", "Tab");
+        await until(() => ended.length, "an end", 15000);
+        assert(!events.join().includes('"Typing"'), "It typed after that");
+      },
+    );
   steps = undefined;
   tell("move");
   await scenario("something else that keeps moving", {}, async () => {
@@ -409,7 +436,42 @@ async function verify() {
       await person.click(middle());
     },
   );
+  // What the AI saw changes once while it's thinking, and nobody did that.
+  const tint = async () => {
+    thinks = 1200;
+    await listen();
+    await thinking();
+    await wait(300);
+    tell("tint");
+  };
+  // Linux doesn't say whether the person chose another chat in that window.
+  await scenario(
+    "a text box that changes once during the work",
+    linux ? { ends: "notice", text: "" } : {},
+    tint,
+  );
   const main = screen.getPrimaryDisplay();
+  const clickAt = (at, { bounds }) => [
+    {
+      action: "click",
+      x: ((at.x - bounds.x) * 1000) / bounds.width,
+      y: ((at.y - bounds.y) * 1000) / bounds.height,
+      text: "Count",
+      effect: "none",
+    },
+  ];
+  const count = async () => {
+    answer = undefined;
+    tell("where");
+    return until(() => answer, "the button");
+  };
+  steps = clickAt(await count(), main);
+  await scenario(
+    "a button that changes once during the work",
+    { text: "", count: 1 },
+    tint,
+  );
+  steps = undefined;
   const second = screen.getAllDisplays().find((d) => d.id !== main.id);
   if (env.SCREENS === "2") assert(second, "There's no second screen");
   if (second) {
@@ -449,18 +511,7 @@ async function verify() {
       assert(height <= 43, `It's ${height} high`);
       await type("Fill in the greeting");
     });
-    answer = undefined;
-    tell("where");
-    const at = await until(() => answer, "the button");
-    steps = [
-      {
-        action: "click",
-        x: ((at.x - bounds.x) * 1000) / bounds.width,
-        y: ((at.y - bounds.y) * 1000) / bounds.height,
-        text: "Count",
-        effect: "none",
-      },
-    ];
+    steps = clickAt(await count(), second);
     await scenario(
       "a click on the other screen",
       { text: "", count: 1 },

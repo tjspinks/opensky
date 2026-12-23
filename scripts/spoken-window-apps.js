@@ -53,6 +53,13 @@ app.whenReady().then(async () => {
       other.run(
         `clearInterval(window.moving); document.body.style.background = "#fff";`,
       ),
+    // One change that stays.
+    tint: () =>
+      editor.run(
+        `window.tinted = !window.tinted;
+        for (const el of [box, document.querySelector("button")])
+          el.style.background = window.tinted ? "#fc6" : "#6cf";`,
+      ),
     clear: () =>
       Promise.all(
         [other, editor].map((w) =>
