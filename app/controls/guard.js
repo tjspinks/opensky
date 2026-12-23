@@ -77,10 +77,11 @@ const stale = () => {
   throw Error("Paused · The target changed. Ask again.");
 };
 // The same window or control, but its picture changed before anything was sent.
-// `area` is what had to look the same for keys. See lookAgain.
-const redrawn = (step, area = null) => {
+// `area` is what had to look the same for keys, and `lively` means that the place
+// never stands still. See lookAgain.
+const redrawn = (step, area = null, lively = false) => {
   const error = Error("Paused · The target changed. Ask again.");
-  throw Object.assign(error, { redrawn: { step, area } });
+  throw Object.assign(error, { redrawn: { step, area, lively } });
 };
 const needsFocus =
   "Paused · Click the window on the shared screen, then carry on.";
@@ -134,7 +135,7 @@ function keyArea(seen, now, touched = false) {
       !tiny &&
       (!area || area.w * area.h <= (frame.w * frame.h) / 2)
     )
-      return area;
+      return { ...area, field: true };
   }
   if (!seen.frame || !now.frame) return null;
   return still(seen.frame, now.frame) && overlap(seen.frame, everything);
@@ -163,6 +164,7 @@ class Guard {
     approve,
     patchMatches,
     leftText = () => false,
+    movement,
     scrollChanged,
     showLabel,
     delay = wait,
@@ -186,6 +188,7 @@ class Guard {
       approve,
       patchMatches,
       leftText,
+      movement,
       scrollChanged,
       showLabel,
       delay,
@@ -773,6 +776,12 @@ class Guard {
       signal.throwIfAborted();
     }
     const before = { frame, target: item?.target };
+    before.place = {
+      check,
+      box: item && { x: item.left, y: item.top, w: item.w, h: item.h },
+      ordinary: kind === null,
+      background,
+    };
     if (!allowed && !background && item && step.action === "click")
       before.watch = this.watchClick(check);
     // A target must still look as it did in the proposal after confirmation.
@@ -802,10 +811,19 @@ class Guard {
         if (area === false) stale();
         this.aimed = at;
       }
-      if (this.patchMatches(frame, now, step, area)) break;
+      const same =
+        this.patchMatches(frame, now, step, area) ||
+        (await this.lively(before, step, now, area));
+      if (same) break;
+      if (same === null) looks = 1;
       if (!--looks) {
-        await this.waitForPaint(before, step, area);
-        break;
+        if (await this.painted(before, step)) break;
+        if (!(await this.watchPlace(before, step, area)))
+          redrawn(step, area, !!before.place?.movement);
+        // Everything above counts again after that. Something can pass right
+        // over the place, such as snow, so look a few times.
+        looks = 4;
+        continue;
       }
       await this.delay(100);
       signal.throwIfAborted();
@@ -848,7 +866,7 @@ class Guard {
       // identical pixels. Keep the original window for the final hit check.
       const focus = click && (await observation?.focus);
       signal.throwIfAborted();
-      return focus ? { frame, focus } : { frame };
+      return focus ? { ...before, focus } : before;
     }
     if (centerButton(step, item)) {
       // Native activation can await a slow app. Preserve takeover while it runs.
@@ -893,8 +911,7 @@ class Guard {
         return { ...before, verify: watch };
       }
       if (ok === "unsent" && before.verify) stale();
-      if (ok === "unsent")
-        return { frame, target: item.target, unanswered: true };
+      if (ok === "unsent") return { ...before, unanswered: true };
       // A timed-out activation may have succeeded. Never send a second click.
       if (ok !== true)
         throw Error(
@@ -928,9 +945,9 @@ class Guard {
   // An icon can briefly redraw while a typed or spoken request is pending.
   // Take at most one extra look across both pre-click checks. Never change the
   // reference picture or accept a late answer about the original control.
-  async waitForPaint(before, step, area) {
+  async painted(before, step) {
     const { watch, target, frame } = before;
-    if (!watch || before.verify) redrawn(step, area);
+    if (!watch || before.verify) return false;
     before.verify = watch;
     await watch();
     await this.delay(100);
@@ -939,7 +956,52 @@ class Guard {
     await watch();
     const now = await this.read();
     await watch();
-    if (!this.patchMatches(frame, now, step)) redrawn(step);
+    return this.patchMatches(frame, now, step);
+  }
+  // A game, a video or a lively page never stands still, so its picture can't
+  // stay the same. Watch the place for a moment to tell that from a change, such
+  // as a notification. Only once for each step, and nothing is sent meanwhile.
+  async watchPlace(before, step, area) {
+    const { place } = before;
+    if (!this.movement || !place || place.movement !== undefined) return false;
+    place.movement = null;
+    // A whole window says too little about where the keys go.
+    if (keys(step) && !area?.field) return false;
+    const { signal } = this;
+    const compare = this.movement(step, area, keys(step) ? area : place.box);
+    let found;
+    for (let i = 0; found === undefined; i++) {
+      if (i) await this.delay(100);
+      signal.throwIfAborted();
+      await (before.verify ?? place.check)();
+      const frame = await this.read();
+      signal.throwIfAborted();
+      found = compare(frame);
+    }
+    place.movement = found;
+    return !!place.movement;
+  }
+  // Whether the step can go ahead on such a place. The control or the box has to
+  // look the same, or what's right at the pointer if the app names neither. If a
+  // mistake would cost something, so does all around it that stands still.
+  // A button that glows never looks the same. Then the app has to confirm that
+  // it's still this one, and only an ordinary click may follow. Null means that
+  // looking again can't help.
+  async lively(before, step, now, area) {
+    const { frame, target, place } = before;
+    const { movement, ordinary, background } = place ?? {};
+    if (!movement || (keys(step) && !area?.field)) return false;
+    if (!ordinary && !movement.rest(frame, now)) return false;
+    const known = keys(step) || (target && step.action === "click");
+    if (
+      !movement.spot(frame, now) &&
+      !(movement.itself && ordinary && known && !background)
+    )
+      return false;
+    if (!target) return true;
+    const same = await this.access.run("matches", target);
+    this.signal.throwIfAborted();
+    return same === true || null;
   }
   // Something else was drawn while the AI was thinking, such as a notification
   // or the rest of a page. The step wasn't sent, so the AI can decide again from
@@ -949,7 +1011,7 @@ class Guard {
   // steps of this call that came before.
   async lookAgain(error, ran = []) {
     const { signal, capture, observation } = this;
-    const { step, area } = error?.redrawn ?? {};
+    const { step, area, lively } = error?.redrawn ?? {};
     if (
       !step ||
       !observation ||
@@ -963,8 +1025,8 @@ class Guard {
     signal.throwIfAborted();
     const seen = await observation.focus;
     const until = performance.now() + 1200;
-    // Nothing moved if only the click is missing.
-    let calm = this.unplaced && keys(step);
+    // Nothing moved if only the click is missing, and a game never gets calm.
+    let calm = lively || (this.unplaced && keys(step));
     let frame = !calm && (await this.read());
     for (let i = 0; !calm; i++) {
       if (i > 10 || performance.now() >= until) return null;
@@ -1054,9 +1116,25 @@ class Guard {
     } else if (target && same !== true) stale();
     const now = await this.read();
     signal.throwIfAborted();
-    if (!this.patchMatches(frame, now, step)) {
+    if (
+      !this.patchMatches(frame, now, step) &&
+      !(await this.lively(before, step, now))
+    ) {
       if (same === "late") stale();
-      await this.waitForPaint(before, step);
+      if (!(await this.painted(before, step))) {
+        await this.watchPlace(before, step);
+        let fine = false;
+        for (let i = 0; i < 4 && before.place?.movement; i++) {
+          if (i) await this.delay(100);
+          signal.throwIfAborted();
+          await (before.verify ?? before.place.check)();
+          const again = await this.read();
+          signal.throwIfAborted();
+          fine = await this.lively(before, step, again);
+          if (fine !== false) break;
+        }
+        if (!fine) redrawn(step, null, !!before.place?.movement);
+      }
     }
     if (before.focus) {
       const current = await this.focused();

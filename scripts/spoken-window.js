@@ -49,7 +49,7 @@ let apps;
 setTimeout(() => {
   console.error("Timed out");
   stop(1);
-}, 240000).unref();
+}, 300000).unref();
 
 // What the person says, and what the AI does for it. `seen` is the shape of the
 // last picture it got.
@@ -469,7 +469,33 @@ async function verify() {
     { text: "", count: 1 },
     tint,
   );
-  steps = undefined;
+  // Where nothing ever stands still, no picture is like the one before.
+  for (const [kind, name] of [
+    ["waves", "on a page that never stands still"],
+    // Without a name, a button that never looks the same isn't clicked.
+    ...(linux
+      ? []
+      : [
+          ["glow", "that glows"],
+          ["glass", "that the page shows through"],
+        ]),
+  ]) {
+    tell("animate " + kind);
+    await wait(300);
+    steps = clickAt(await count(), main);
+    await scenario("a button " + name, { text: "", count: 1 }, async () => {
+      await listen();
+      await speak();
+    });
+    steps = undefined;
+    // The whole window has to look the same on Linux.
+    if (!linux && kind !== "glow")
+      await scenario("a text box " + name, {}, async () => {
+        await listen();
+        await speak();
+      });
+  }
+  tell("animate");
   const second = screen.getAllDisplays().find((d) => d.id !== main.id);
   if (env.SCREENS === "2") assert(second, "There's no second screen");
   if (second) {

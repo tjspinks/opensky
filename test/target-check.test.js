@@ -52,7 +52,7 @@ function loadReview() {
   );
   return module.exports;
 }
-const { patchMatches, leftText } = loadReview();
+const { patchMatches, leftText, movement } = loadReview();
 
 // Places are in the units of the screen, as the system reports them.
 const box = (x, y, width, height) => ({ x, y, width, height });
@@ -116,7 +116,7 @@ function desktop({ focus, approve = () => true, time = {} } = {}) {
     bounds: () => (desk.window?.bounds ? null : bounds),
     access: {
       close() {},
-      run: async () => null,
+      run: async (op, target) => desk.run?.(op, target) ?? null,
       focus: async () => {
         desk.asked++;
         return structuredClone(desk.focus);
@@ -129,6 +129,7 @@ function desktop({ focus, approve = () => true, time = {} } = {}) {
     },
     patchMatches,
     leftText,
+    movement,
     approve: async () => approve(desk),
     showLabel() {},
     delay: async () => {
@@ -997,7 +998,8 @@ test("a Windows icon redraw must return to the original pixels before activation
     const pending = desk.guard.before(click, fine);
     if (transient) await pending;
     else await assert.rejects(pending, changed);
-    assert.equal(desk.waits, 1);
+    // Otherwise two more looks tell whether this place ever stands still.
+    assert.equal(desk.waits, transient ? 1 : 3);
     assert.deepEqual(actions, transient ? ["press"] : []);
   }
 });
@@ -1304,6 +1306,228 @@ test("on Linux, text doesn't follow the person after a click that changed nothin
     assert.match(said, /skipped/);
   }
 });
+
+// A page that never stands still, such as a game. `moves` are the places that
+// look different each time, and `calm` is when they come to rest.
+Object.assign(places, {
+  waves: box(740, 360, 520, 180),
+  start: box(920, 430, 160, 40),
+  label: box(960, 442, 80, 16),
+  row: box(770, 430, 130, 40),
+  gif: box(1090, 400, 100, 100),
+});
+const button = { action: "click", x: (1000 * 1000) / 1440, y: 500 };
+async function lively({
+  moves = ["waves"],
+  over = { start: 200, label: 20 },
+  calm = Infinity,
+  name = "Start game",
+  known = true,
+  focus,
+  matches = () => true,
+  ...options
+} = {}) {
+  const desk = desktop({ focus, ...options });
+  desk.matches = 0;
+  desk.run = (op) => {
+    if (op === "matches") return matches(++desk.matches, desk);
+    if (op !== "snapshot" || !known) return null;
+    const control = { role: "link", id: "start", name, ...places.start };
+    return { window: "browser", controls: [control] };
+  };
+  // What's on top has to be drawn last.
+  const show = (n) => {
+    const { shades } = desk;
+    desk.shades = {};
+    for (const [i, place] of moves.entries())
+      desk.shades[place] = n ? 100 + ((n * 37 + i * 50) % 110) : 30;
+    for (const [place, shade] of Object.entries({ ...over, ...shades }))
+      if (!moves.includes(place)) desk.shades[place] = shade;
+  };
+  show(0);
+  await desk.look();
+  let n = 1;
+  show(n);
+  const { onRead } = desk;
+  desk.onRead = (reads) => {
+    onRead?.(reads);
+    if (reads < calm) show(++n);
+    desk.drawn?.(reads);
+  };
+  return desk;
+}
+const press = async (desk, step = button) => {
+  const before = await desk.guard.before(step, fine);
+  await desk.guard.recheck(before, step);
+};
+
+test("a button on a page that never stands still can be clicked", async () => {
+  // Whether the app names the button or not, as in a game.
+  for (const known of [true, false]) await press(await lively({ known }));
+  // Also after a question, and if only something beside it moves.
+  await press(await lively({ time: { review: true } }));
+  await press(await lively({ moves: ["gif"], name: "Send" }));
+  await press(
+    await lively({ moves: ["gif"], name: "Send", time: { review: true } }),
+  );
+});
+
+test("a button that changed on such a page still isn't clicked", async () => {
+  for (const known of [true, false]) {
+    const desk = await lively({ known });
+    desk.draw("label", 120);
+    await assert.rejects(press(desk), changed);
+    // It changes right before the click.
+    const late = await lively({ known });
+    const before = await late.guard.before(button, fine);
+    late.draw("label", 120);
+    await assert.rejects(late.guard.recheck(before, button), changed);
+  }
+  // Another control is there now, or nobody can say.
+  for (const answer of [false, null, "late"])
+    await assert.rejects(
+      press(await lively({ matches: () => answer })),
+      changed,
+    );
+});
+
+test("a change that comes to rest isn't taken for a lively page", async () => {
+  // A notification slides in, right beside the button.
+  for (const calm of [1, 3, 5]) {
+    const desk = await lively({ calm });
+    await assert.rejects(press(desk), changed);
+  }
+});
+
+test("the AI looks again if something else is there on a lively page", async () => {
+  // A game went on to its next screen while the AI was thinking. Waiting for a
+  // calm picture would never end.
+  const desk = await lively({ known: false });
+  desk.draw("label", 120);
+  const waits = desk.waits;
+  assert.match(await skip(desk, button), /was not sent.*decide again/);
+  assert(desk.waits - waits < 10);
+  await desk.look();
+  await press(desk);
+  // Not forever, and never after the person allowed what they saw.
+  for (let i = 0; i < 2; i++) {
+    desk.draw("label", 60 - i * 40);
+    assert.equal(!(await skip(desk, button)), i > 0);
+    await desk.look();
+  }
+  const asked = await lively({ known: false, time: { review: true } });
+  asked.draw("label", 120);
+  assert.equal(await skip(asked, button), null);
+});
+
+test("something that only passes over the button doesn't stop the click", async () => {
+  // Such as a snowflake, right when Opensky compares the button.
+  const passing = async (over, options) => {
+    const desk = await lively({ known: false, ...options });
+    const from = desk.reads;
+    const label = (n) => desk.draw("label", over(n) ? 120 : 20);
+    label(1);
+    desk.drawn = (reads) => label(reads - from + 1);
+    return desk;
+  };
+  // While it watches, nothing passes. After that, once.
+  await press(await passing((n) => n === 1 || n === 9));
+  // On the last look before the click.
+  await press(await passing((n) => n === 1 || n === 10));
+  // Something that stays there is no snowflake.
+  await assert.rejects(press(await passing((n) => n >= 9)), changed);
+  await assert.rejects(press(await passing((n) => n >= 10)), changed);
+  // Another button never becomes the right one by looking again.
+  let asked = 0;
+  const other = await lively({ matches: () => ++asked > 1 });
+  await assert.rejects(press(other), changed);
+});
+test("a button that glows can be clicked only if the app confirms it", async () => {
+  const glow = { moves: ["waves", "start"], over: { label: 20 } };
+  await press(await lively(glow));
+  await press(await lively({ moves: ["start"] }));
+  await press(await lively({ ...glow, time: { review: true } }));
+  // Its picture says nothing, so everything else has to be clear.
+  for (const other of [
+    { known: false },
+    { name: "Delete" },
+    { name: "Buy now" },
+    { matches: () => false },
+    { matches: () => "late" },
+    // It's another one by the time of the click.
+    { matches: (count) => count < 2 },
+  ])
+    await assert.rejects(press(await lively({ ...glow, ...other })), changed);
+  const twice = { ...button, action: "double_click" };
+  await assert.rejects(press(await lively(glow), twice), changed);
+});
+
+test("what stands still beside such a button counts if a mistake costs something", async () => {
+  // The list has moved up, so the same button now deletes another row.
+  const row = (name, options) =>
+    lively({
+      moves: ["gif"],
+      over: { start: 200, label: 20, row: 90 },
+      name,
+      ...options,
+    });
+  for (const review of [true, false]) {
+    const desk = await row("Delete", { time: { review } });
+    await press(desk);
+    const other = await row("Delete", { time: { review } });
+    other.draw("row", 160);
+    await assert.rejects(press(other), changed);
+  }
+});
+
+test("stopping or taking over still ends it while Opensky watches a lively page", async () => {
+  const stopped = await lively();
+  stopped.onWait = (waits) => waits === 2 && stopped.guard.reset();
+  await assert.rejects(stopped.guard.before(button, fine), /abort/i);
+  const taken = await lively();
+  let calls = 0;
+  const check = async () => {
+    if (++calls > 4) throw Error("Paused · You took control");
+  };
+  await assert.rejects(taken.guard.before(button, check), /You took control/);
+});
+
+test("a text box on a page that never stands still can be typed in", async () => {
+  Object.assign(places, {
+    around: box(880, 380, 340, 72),
+    glass: box(900, 400, 300, 32),
+    hint: box(920, 410, 90, 12),
+  });
+  const focus = { window: "browser", frame: places.browser, field: search };
+  const over = { glass: 230, hint: 120 };
+  const write = (desk) => desk.guard.before(type, fine);
+  await write(await lively({ focus, moves: ["around"], over }));
+  // The page shows through the box.
+  await write(await lively({ focus, moves: ["around", "glass"], over }));
+
+  const other = await lively({ focus, moves: ["around"], over });
+  other.draw("hint", 20);
+  await assert.rejects(write(other), changed);
+  // The same box can belong to another chat after a click or a shortcut.
+  for (const what of ["clicks", "strokes"])
+    for (const when of [1, 4]) {
+      const desk = await lively({ focus, moves: ["around", "glass"], over });
+      desk.drawn = (reads) => reads === when && desk[what]++;
+      await assert.rejects(write(desk), changed);
+    }
+  // Or the keys go to another box.
+  const moved = await lively({ focus, moves: ["around", "glass"], over });
+  moved.drawn = (reads) =>
+    reads === 4 && (moved.focus = { ...focus, field: address });
+  await assert.rejects(write(moved), changed);
+  // Nobody can say which box it is.
+  const { field, ...window } = focus;
+  await assert.rejects(
+    write(await lively({ focus: window, moves: ["around"], over })),
+    changed,
+  );
+});
+
 test("a question about one app is never answered in another", async () => {
   const desk = desktop({
     time: { review: true },
