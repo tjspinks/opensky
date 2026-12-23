@@ -336,6 +336,22 @@ async function verify() {
       await speak();
     },
   );
+  // An AI clicks a box to be sure, also when it's selected already.
+  const { bounds: around } = screen.getPrimaryDisplay();
+  steps = [
+    {
+      action: "click",
+      x: ((editor.x - around.x) * 1000) / around.width,
+      y: ((editor.y - around.y) * 1000) / around.height,
+      effect: "none",
+    },
+    { action: "type", text: words, effect: "none" },
+  ];
+  await scenario("a click into the box that has the keyboard", {}, async () => {
+    await listen();
+    await speak();
+  });
+  steps = undefined;
   tell("move");
   await scenario("something else that keeps moving", {}, async () => {
     await listen();

@@ -11,6 +11,7 @@ const {
   clipboard,
   ClipboardItem,
   nativeImage,
+  powerMonitor,
   shell,
 } = require("electron");
 // The request must survive failed session detection. Exit before registering
@@ -163,6 +164,8 @@ const {
   typeWindowsText,
   macText,
 } = require("./input-guard");
+const { idleSince } = require("./idle");
+const { x11Idle } = require("./x11-idle");
 const { language, translate } = require("./i18n");
 let locale = "en";
 const tr = (text, values) => translate(locale, text, values);
@@ -1960,6 +1963,12 @@ const tookMouse = (from, to) =>
 // When the person last moved the shared pointer, as far as we saw.
 let mouseMoved = -Infinity;
 let strayed;
+// On X11, whether nobody used the mouse or keyboard since then.
+const unusedSince = idleSince({
+  exact: x11Idle(),
+  seconds: () => powerMonitor.getSystemIdleTime(),
+  delay,
+});
 // Its next move counts from here. Opensky's own moves aren't the person's.
 function watchPointer(place) {
   strayed = watchMovement(config.pointerMode);
@@ -2669,7 +2678,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
     if (background && !before.pressed) throw Error(needsFocus);
-    let arrived = false;
+    let arrived = false,
+      still;
     // What the person does from here on isn't part of this step. `own` is what
     // Opensky is about to add to the counts. A Mac counts its shortcuts too.
     let hand;
@@ -2714,8 +2724,14 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
         settle: true,
         hand,
         target: before.target,
-        // Another window can get the keyboard while the page still moves.
-        checkTakeover: !ownPointer && a === "scroll" ? check : null,
+        // Another window can get the keyboard while the page still moves. So it
+        // can between a click and the text for it.
+        checkTakeover:
+          !ownPointer &&
+          (a === "scroll" || (a.includes("click") && hand.keys && still))
+            ? check
+            : null,
+        still,
       });
       if (feedback) result = [result, feedback].filter(Boolean).join(" ");
     };
@@ -2871,6 +2887,23 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
           await check();
         }
         await clicking(last);
+        // Without a hand on the mouse meanwhile, that's where the click went.
+        // Then typing can follow into a box that was selected already.
+        const clicked = performance.now();
+        const there = await position();
+        arrived = !tookMouse(last, there);
+        still = async () => {
+          if (driver.x11 && (await unusedSince(clicked, signal))) return true;
+          const place = await position();
+          sawPointer(place);
+          if (mouseMoved >= clicked) return false;
+          // GNOME tells when somebody else presses a key, and that ends the
+          // request. Hyprland doesn't tell. On X11, only the mouse can have moved
+          // a little, or it was something else.
+          if (driver.gnome) return true;
+          const stayed = place.x === there.x && place.y === there.y;
+          return driver.x11 && stayed ? "used" : null;
+        };
       }
       if (a === "scroll") {
         await check();

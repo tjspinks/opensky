@@ -990,10 +990,20 @@ class Guard {
   // sent its input, how many of each that input added, whether keys follow,
   // which window was in front, if the system says so right away, and whether the
   // app was there.
+  // `still` tells whether nobody touched the shared mouse or the keyboard since,
+  // where nobody counts. False means that they moved the mouse, "used" that they
+  // pressed something, and null that nobody can tell.
   async after(
     step,
     more,
-    { arrived = false, settle = false, hand, target, checkTakeover } = {},
+    {
+      arrived = false,
+      settle = false,
+      hand,
+      target,
+      checkTakeover,
+      still,
+    } = {},
   ) {
     if (!mutates(step)) return "";
     this.newest = null;
@@ -1042,6 +1052,7 @@ class Guard {
       frame = await next();
       same = unchanged(frame);
     }
+    const atFirst = same;
     // A click can fade something in, such as the ring around a text box. An app
     // that opens draws itself bit by bit, and a text box completes a word. Let it
     // finish, or the next step takes it for a change made by someone else. The
@@ -1155,7 +1166,30 @@ class Guard {
       signal.throwIfAborted();
       unconfirmed = matches !== true;
     }
-    const sent = same && local && arrived && expected == null;
+    let sent = same && local && arrived && expected == null;
+    // Linux doesn't count the person's clicks. They may have chosen another chat
+    // or window meanwhile, and the text must not follow them there. If they can
+    // have used a key for that, the whole window has to look as it did. What
+    // changed late can be theirs too, or only the mouse pointer on X11.
+    let used = false;
+    const landed = local && arrived && expected == null;
+    if (still && landed && (same || hand?.keys)) {
+      const from = await observation.focus;
+      const quiet = await still();
+      signal.throwIfAborted();
+      used = quiet === "used";
+      const window = keyArea(from, at, true);
+      const theirs =
+        (!!from && !!at && !sameWindow(from, at)) ||
+        (quiet === null
+          ? window === false ||
+            !this.patchMatches(earlier, frame, { action: "wait" }, window)
+          : quiet !== true);
+      if (atFirst && theirs) {
+        same = true;
+        sent = false;
+      }
+    }
     // What follows would go to the wrong place if the old window still has the
     // keys after opening an app, or another box after typing. Look again first.
     // So would they after the person clicked something meanwhile.
@@ -1164,7 +1198,7 @@ class Guard {
     const again = this.strayed && !step.action.includes("click");
     const did = (what) =>
       hand?.[what] != null && this[what]() - hand[what] > (hand.own[what] ?? 0);
-    this.strayed = again || did("clicks") || did("strokes");
+    this.strayed = again || did("clicks") || did("strokes") || used;
     const clicked = this.strayed && !!hand?.keys;
     const lost =
       !!more &&

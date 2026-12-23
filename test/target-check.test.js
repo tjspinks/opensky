@@ -1010,6 +1010,60 @@ test("a click still stops when its target changed, whatever has the focus", asyn
   await assert.rejects(later.guard.recheck(before, click), changed);
 });
 
+test("on Linux, text doesn't follow the person after a click that changed nothing", async () => {
+  const window = { source: "42", frame: places.browser };
+  const go = async ({ still = true, now = window, act }) => {
+    const desk = desktop({ focus: null });
+    desk.clicks = desk.strokes = null;
+    desk.window = window;
+    await desk.look();
+    await desk.guard.before(click, fine);
+    const from = desk.waits;
+    desk.onWait = (waits) => {
+      desk.window = now;
+      act?.(desk, waits - from);
+    };
+    const said = await desk.guard.after(click, type, {
+      arrived: true,
+      settle: true,
+      hand: { clicks: null, strokes: null, own: {}, keys: true },
+      still: async () => still,
+    });
+    return [desk.guard.unverified, said];
+  };
+  // X11's pictures include the mouse pointer, which can appear a moment later.
+  places.pointer = box(720, 450, 24, 32);
+  places.button = box(680, 430, 80, 40);
+  const pointer = (desk, waits) => waits > 1 && desk.draw("pointer", 20);
+  for (const act of [null, pointer]) {
+    assert.equal((await go({ act }))[0], false);
+    assert.equal((await go({ still: null, act }))[0], false);
+  }
+  // They moved the mouse, but the click did something. A click elsewhere can't be
+  // told from that, and moving the mouse alone doesn't matter.
+  const ring = (desk) => desk.draw("button", 60);
+  assert.equal((await go({ still: false, act: ring }))[0], false);
+  for (const change of [
+    { still: false },
+    { still: false, act: pointer },
+    // On X11 they pressed a key, or clicked without moving the mouse.
+    { still: "used" },
+    { still: "used", act: ring },
+    { now: { ...window, source: "43" } },
+    // Another chat in the same window, chosen with the mouse.
+    { still: false, act: (desk) => desk.draw("list", 60) },
+    // Or with a key, where nobody can tell. Something in the window changed.
+    { still: null, act: (desk) => desk.draw("list", 60) },
+    {
+      still: null,
+      act: (desk, n) => (pointer(desk, n), desk.draw("list", 60)),
+    },
+  ]) {
+    const [stopped, said] = await go(change);
+    assert.equal(stopped, true);
+    assert.match(said, /skipped/);
+  }
+});
 test("a question about one app is never answered in another", async () => {
   const desk = desktop({
     time: { review: true },
