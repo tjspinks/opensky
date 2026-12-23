@@ -74,6 +74,7 @@ function fixture(t, option = "") {
     null,
     {
       provider: "chatlive",
+      streamOnly: option === "stream",
       preferences: "",
       status() {},
       arm() {},
@@ -166,3 +167,36 @@ for (const option of ["signed out", "audio", "hang"])
     await outcome;
     assert.ok(servers.every((s) => s.closed));
   });
+
+test("stream-only opens one tool-free voice thread and stops on a handoff before a screenshot", async (t) => {
+  const { client, servers, events, errors } = fixture(t, "stream");
+  assert.equal(await client.offer(sdp), sdp);
+  assert.equal(servers.length, 1);
+  const thread = events.find((e) => e.method === "thread/start").params;
+  assert.deepEqual(thread.dynamicTools, []);
+  assert.equal(client.planner, undefined);
+  client.receive({ type: "session.started", session: { id: "voice" } });
+  client.receive({
+    type: "input_transcript.added",
+    item: { type: "input_transcript", text: "Read the word" },
+    start_ms: 100,
+    end_ms: 200,
+  });
+  client.receive({
+    type: "delegation.created",
+    offset_ms: 210,
+    item: { type: "delegation", id: "one", target: "client" },
+  });
+  client.dispatch();
+  await tick();
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /Stream only/);
+  assert.ok(servers[0].closed);
+  assert.ok(
+    !events.some(
+      (e) =>
+        e.method === "turn/start" ||
+        e.method === "thread/realtime/appendSpeech",
+    ),
+  );
+});

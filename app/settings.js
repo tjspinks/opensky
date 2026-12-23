@@ -317,6 +317,21 @@ const pages = {
             attempt((value) => set("speed", value)),
           ),
         ),
+      ["chatlive", "hybrid"].includes(prefs.provider) &&
+        toggles(
+          tr("Stream only"),
+          prefs.streamOnly
+            ? tr(
+                "Send voice and video to {service} without screenshots or desktop actions. Screen answers may be wrong.",
+                { service: name },
+              )
+            : tr(
+                "Voice requests can send screenshots to {service} and control your desktop.",
+                { service: name },
+              ),
+          prefs.streamOnly,
+          attempt((on) => set("streamOnly", on)),
+        ),
       pair &&
         toggles(
           tr("Live conversation"),

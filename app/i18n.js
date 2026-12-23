@@ -20,6 +20,15 @@ const korean = {
   "Use Codex for screen questions or live voice.":
     "Codex로 화면에 대해 질문하거나 실시간으로 대화하세요.",
   "Other ways to connect": "다른 연결 방법",
+  "Voice requests can send screenshots to {service} and control your desktop.":
+    "음성 요청 시 {service}에 스크린샷을 전송하고 컴퓨터를 제어할 수 있습니다.",
+  "Stream only": "스트림만 사용",
+  "Send voice and video to {service} without screenshots or desktop actions. Screen answers may be wrong.":
+    "스크린샷이나 컴퓨터 조작 없이 음성과 영상을 {service}에 보냅니다. 화면에 대한 답변이 틀릴 수 있습니다.",
+  "Stream only stopped. The voice model asked for help. No screenshot was sent.":
+    "스트림 전용 모드가 중지되었습니다. 음성 모델이 도움을 요청했습니다. 스크린샷은 전송되지 않았습니다.",
+  "Stream only is listening. Stop voice before typing a request.":
+    "스트림 전용 모드가 듣고 있습니다. 입력하기 전에 음성을 중지하세요.",
   "Use live voice and screen": "실시간 음성 및 화면 공유",
   "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
     "{model}로 계속하거나 중지할 때까지 음성과 화면을 공유하세요. 실시간 응답에 스크린샷이 사용될 수 있습니다.",
@@ -973,6 +982,15 @@ const simplifiedChinese = {
   "Use Codex for screen questions or live voice.":
     "用 Codex 询问屏幕内容或实时语音对话。",
   "Other ways to connect": "其他连接方式",
+  "Voice requests can send screenshots to {service} and control your desktop.":
+    "语音请求可以向 {service} 发送屏幕截图并控制电脑。",
+  "Stream only": "仅使用音视频流",
+  "Send voice and video to {service} without screenshots or desktop actions. Screen answers may be wrong.":
+    "仅向 {service} 发送语音和视频，不发送屏幕截图，也不操作电脑。关于屏幕的回答可能有误。",
+  "Stream only stopped. The voice model asked for help. No screenshot was sent.":
+    "音视频流已停止。语音模型请求协助，未发送屏幕截图。",
+  "Stream only is listening. Stop voice before typing a request.":
+    "正在使用音视频流。请先停止语音再键入请求。",
   "Use live voice and screen": "使用实时语音和屏幕共享",
   "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
     "继续使用 {model}，或共享语音和屏幕直到你停止。实时回答可能会使用截屏。",
@@ -1924,6 +1942,15 @@ const traditionalChinese = {
   "Use Codex for screen questions or live voice.":
     "用 Codex 詢問螢幕內容或即時語音對話。",
   "Other ways to connect": "其他連接方式",
+  "Voice requests can send screenshots to {service} and control your desktop.":
+    "語音要求可向 {service} 傳送螢幕截圖並控制電腦。",
+  "Stream only": "僅使用串流",
+  "Send voice and video to {service} without screenshots or desktop actions. Screen answers may be wrong.":
+    "僅向 {service} 傳送語音和影片，不傳送螢幕截圖，也不操作電腦。關於螢幕的回答可能有誤。",
+  "Stream only stopped. The voice model asked for help. No screenshot was sent.":
+    "串流已停止。語音模型要求協助，未傳送螢幕截圖。",
+  "Stream only is listening. Stop voice before typing a request.":
+    "正在使用串流。請先停止語音再輸入要求。",
   "Use live voice and screen": "使用即時語音和螢幕共享",
   "Continue with {model}, or share voice and screen until you stop. Live answers may use screenshots.":
     "繼續使用 {model}，或分享語音和螢幕直到你停止。即時回答可能會使用螢幕截圖。",

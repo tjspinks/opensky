@@ -51,6 +51,7 @@ function setup(
       session: { id: "live-test" },
       transport: { sdp: "answer" },
     }),
+  streamOnly = false,
 ) {
   let image = blue;
   const log = {
@@ -74,6 +75,7 @@ function setup(
     "synthetic",
     {
       preferences: "",
+      streamOnly,
       status() {},
       arm() {},
       cancel: () => guard.reset(),
@@ -257,4 +259,22 @@ test("Stop and new speech both cancel in-flight actions and discard late results
     assert.equal(log.sent.length, 1);
     assert.equal(!!client.closed, stop);
   }
+});
+
+test("stream-only API voice never calls Responses or tries to act", async (t) => {
+  const { client, log, connect } = setup(t, assert.fail, undefined, true);
+  await connect();
+  assert.equal(client.planner, undefined);
+  client.interrupt();
+  await assert.rejects(client.ask("Look"), /Stream only/);
+  client.receive(words("Click Edit"));
+  client.receive(task());
+  client.dispatch();
+  await tick();
+  assert.equal(log.calls.length, 1);
+  assert.equal(log.began, 0);
+  assert.deepEqual(log.sent, []);
+  assert.deepEqual(log.actions, []);
+  assert.match(log.errors[0], /Stream only/);
+  assert.ok(client.closed);
 });

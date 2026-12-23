@@ -1,14 +1,17 @@
 # Opensky Hybrid for Apple silicon
 
-This experimental fork offers two connections for voice and screen sharing. **ChatGPT** uses your signed-in Codex plan for both the realtime session and the GPT-6.1 Terra desktop planner. It needs no API key and never falls back to API billing. Plan limits and any account credit settings still apply. **Use an API key** is a separate, metered option for both services.
+**Stream only** is on by default for live voice on both Mac Hybrid connections. This sends microphone audio and display video over WebRTC. It disables the screenshot planner and all voice-driven actions. If the voice model delegates, sharing stops. A model can also guess. **The tested ChatGPT connection failed to identify changing video targets.**
+
+**ChatGPT** uses the signed-in Codex plan. It needs no API key and never falls back to API billing. Plan limits and account credit settings apply. **Use an API key** is a separate, metered option.
 
 ## First run
 
 1. Open **Opensky Hybrid**. Enable the microphone for voice, Screen Recording for display capture and Accessibility for desktop control. If macOS asks you to reopen the app, do so.
 2. Select **Use a subscription → ChatGPT**. Sign in through Codex if needed. **Continue** selects a standard vision model. **Use live voice and screen** selects the experimental live mode when your account offers the Terra planner. You can also change modes later in **Settings → Your AI**. For another account, choose **Switch → Subscription**.
 3. Start with one display or pin the display in Settings. Close private windows. For a first test, choose **Ask before → Every click and keystroke**. Use a blank TextEdit document.
-4. Click the microphone and wait for the listening waveform. Ask “What app is visible?” Then ask “Point at the File menu.” Check the mark before trying “Click the File menu.”
-5. Press **Stop** or **Esc** to end sharing. The microphone and display stay shared during silence. Typing a request with voice off uses on-demand images only.
+4. In **Settings → Your AI**, leave **Stream only** on to test voice without sending screenshots. Click the microphone and wait for the waveform. Treat screen descriptions as unverified. You can test on synthetic video first using the commands below.
+5. To allow screenshot-assisted answers and desktop actions, turn **Stream only** off. Changing this setting stops the current session. Start a new one and ask “Point at the File menu.” Check the mark before trying “Click the File menu.”
+6. Press **Stop** or **Esc** to end sharing. The microphone and display stay shared during silence. **Typing with voice off is a separate path that can send screenshots**, regardless of the voice setting.
 
 ## Subscription choices
 
@@ -16,7 +19,7 @@ The Mac Hybrid build has four plan connections. Opensky never asks you to paste 
 
 | Choose | Sign-in and requirements | Screen input |
 |---|---|---|
-| ChatGPT | Opensky uses or installs Codex. Complete sign-in in the browser if prompted. | On-demand screenshots, or experimental voice and video with screenshot-based planning |
+| ChatGPT | Opensky uses or installs Codex. Complete sign-in in the browser if prompted. | Live voice and video, optional screenshot planner, or on-demand screenshots for typing |
 | [GitHub Copilot](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | Install Copilot CLI with image-capable ACP support. Sign in with your GitHub account. | Screenshots through the CLI |
 | [Google Antigravity](https://antigravity.google/docs/ide/extensions/acp/) | Install a current Antigravity CLI with `agy acp --login` and choose a personal Google AI plan. Older clients without ACP must be updated. | Screenshots through the CLI |
 | [Ollama Cloud](https://docs.ollama.com/quickstart) | Start the Ollama app on its default port. Sign in and make [Gemma 4 Cloud](https://ollama.com/library/gemma4%3Acloud) available. | Screenshots through the local daemon to Ollama Cloud |
@@ -25,15 +28,17 @@ For the last three options, choose **Sign in via Terminal** to run the displayed
 
 These options cover compatible vendor clients in this Mac build. [Anthropic’s authentication rules](https://code.claude.com/docs/en/legal-and-compliance) restrict offering Claude.ai subscriber login for third-party inference. The API and gateway choices remain separate. An OAuth flow that issues a metered API key is not a subscription connection.
 
-## What the two models see
+## Why the subscription delegates
 
-The ChatGPT connection uses experimental Codex app-server realtime v3 over WebRTC. It was tested with CLI 0.167.0. Availability can change by plan and CLI version. The app requests `gpt-live-1.2`. The realtime handshake does not confirm the serving model. Video negotiation and a spoken answer after a screenshot check do not prove video-only recognition. The app keeps a separate temporary Codex thread for desktop requests, declines desktop tools on the voice thread and uses the signed-in account for both. The API connection instead calls Live sessions and Responses directly.
+[OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as streaming the desktop throughout a task, even during actions. [Its system card](https://deploymentsafety.openai.com/gpt-6-1-terra/introducing-skydive) identifies GPT-6.1 Terra. Selecting Terra for an ordinary Codex turn does not reproduce that video interface. [Public Terra inputs](https://developers.openai.com/api/docs/models/gpt-6.1-terra) include images and exclude video.
 
-The bar sends cloned microphone and display tracks to [GPT-Live over WebRTC](https://developers.openai.com/api/docs/guides/voice-webrtc). The main process authenticates the offer. It returns only the SDP answer. The renderer never receives a saved API key. A session stays on its initial display and requires a manual start.
+Hybrid requests `gpt-live-1.2` through experimental Codex app-server realtime v3. [Codex 0.167.0 forwards the requested model](https://github.com/openai/codex/blob/rust-v0.167.0/codex-rs/core/src/realtime_conversation.rs#L1614-L1654) and [configures client delegation](https://github.com/openai/codex/blob/rust-v0.167.0/codex-rs/codex-api/src/endpoint/realtime_websocket/methods_frameless_bidi.rs#L52-L75). The handshake did not identify the serving model or confirm that it consumes video. Client-managed handoffs let Opensky handle a delegation. They do not turn delegation off. The separate API connection uses [Live sessions](https://developers.openai.com/api/docs/guides/voice-webrtc) directly.
 
-The app asks the voice session to answer visual questions directly. In testing the subscription connection delegated them instead. A [client delegation](https://developers.openai.com/api/docs/guides/live-delegation) carries metadata. The client pairs it with recent user transcript fragments and waits 500 ms for a late fragment. Transcript timing is approximate. Short corrections and ambiguous references can be missed. Name the target explicitly. Use Stop for immediate cancellation.
+Both modes negotiate H.264 and attach the display track after the session starts. The main process authenticates the offer and returns only the SDP answer. The renderer never receives an API key. Each session requires manual start and stays on one display.
 
-The desktop planner gets the request text and a fresh image for each action round. The existing local guard binds an action to its observation, rechecks the target and handles approvals. During a review the bar disables the outgoing audio and video copies and keeps the local screen available. Use a click or keyboard shortcut to approve. Earlier frames may remain in provider context. The planner sends its result back to the voice session for a short spoken reply.
+OpenAI's [client delegation](https://developers.openai.com/api/docs/guides/live-delegation) supplies metadata without the video. In Stream only, the voice thread has no desktop tools, and Opensky ends the session on a delegation. With Stream only off, Hybrid pairs the delegation with recent speech, waits 500 ms for late text and asks the planner about **every** matched request, including questions. Transcript timing is approximate. Name the target explicitly.
+
+The optional GPT-6.1 Terra planner uses a separate Codex thread or the selected API connection. It receives text and a fresh screenshot per action round. The guard binds actions to observations, rechecks targets and handles approvals. During a review the bar pauses both outgoing tracks and keeps the local screen available. Approve with a click or keyboard shortcut. Earlier frames may remain in provider context. The planner sends short results to the voice session.
 
 ## Build and test
 
@@ -54,11 +59,18 @@ The loopback test uses a synthetic microphone and video canvas with two local pe
 
 ## Test video independently of screenshots
 
-The following opt-in checks use ChatGPT plan capacity. They use randomized synthetic video and Mac-generated speech. Neither the microphone nor desktop is captured. The diagnostic discards delegations, blocks planner turns and has no path to submit screenshots. It checks the voice transcript against two targets chosen after the connection starts.
+The following opt-in checks use ChatGPT plan capacity. They use randomized synthetic video and Mac-generated speech. Neither the microphone nor desktop is captured. The diagnostic discards delegations, blocks planner turns and has no path to submit screenshots. It asks for a spoken control word over a blank canvas, then checks two random targets chosen after the connection starts. The diagnostic counts and discards handoffs to complete both trials. The app stops on the first handoff.
 
 ```sh
 node scripts/start.js scripts/check-live-video.js --chatgpt-synthetic
 node scripts/start.js scripts/check-live-video.js --chatgpt-synthetic --shapes
+node scripts/start.js scripts/check-live-video.js --chatgpt-synthetic --shapes --planner-prompt
 ```
 
-On the tested Mac, WebRTC sent 457 H.264 frames and received remote feedback. The session delegated both word prompts and both color-and-shape prompts. It named zero of four targets. The earlier successful spoken answer followed a separate screenshot check. Treat the subscription connection as voice plus screenshot assistance until a video-only test passes. Exit status 0 means both targets matched, 1 means the recognition test failed, and 2 indicates an incomplete test.
+The optional `--planner-prompt` uses the desktop-capable instructions while still blocking all planner turns. Exit 0 requires direct transcript matches on both trials, the audio control, H.264 transmission and remote feedback. Exit 1 means a recognition failure. Exit 2 means an incomplete test, including failed controls. Review the transcript for paraphrases and repeat with new targets before drawing conclusions.
+
+### Mac test results
+
+On macOS 15.6.1, the original subscription test delegated two word prompts and two shape prompts. It recognized 0/4. In a separate test, stronger instructions and an explicit camera context suppressed handoffs but produced two incorrect descriptions. With the ChatGPT app’s bundled Codex 0.180.0-alpha.5 and a moving target the model reported no picture twice.
+
+With Stream only and Codex 0.167.0 the audio control passed directly. During the two visual questions, WebRTC reported 119 and 113 H.264 frames sent with receiver feedback. Both questions were delegated, with zero correct direct answers. A local WebRTC receiver independently verified red, black during pause and blue after resuming. These tests establish that the sender works. They do not establish where the remote service loses or ignores visual context. No metered API comparison was run for these trials.

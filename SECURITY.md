@@ -67,7 +67,7 @@ GitHub Copilot and Google Antigravity run their installed CLI through ACP over s
 
 ### While GPT-Live Hybrid is listening on Mac
 
-OpenAI receives the selected display and microphone over WebRTC, including during silence. In ChatGPT mode, two temporary Codex threads handle realtime voice and desktop planning. Only the planner gets the desktop tool. It receives the spoken request text and fresh screen images. Codex manages authentication and may keep local logs. This mode never reads the saved API key. In API key mode, the planner sends the same inputs to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).
+OpenAI receives the selected display and microphone over WebRTC, including during silence. The local `streamOnly` preference defaults to true for Hybrid voice. With it on, the app creates no desktop planner and stops sharing on delegation. Typed requests with voice off can still send screenshots. With it off in ChatGPT mode, two temporary Codex threads handle realtime voice and desktop planning. Only the planner gets the desktop tool. It receives the spoken request text and fresh screen images. Codex manages authentication and may keep local logs. This mode never reads the saved API key. In API key mode, the planner sends the same inputs to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).
 
 ### While Gemini Live is listening
 

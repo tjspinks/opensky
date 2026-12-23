@@ -329,6 +329,23 @@ app
       access,
       sample: sample[0],
     });
+    // Both live providers start without the screenshot planner. Changing
+    // this setting takes effect on the next manual voice session.
+    const streamSwitch = row("Stream only");
+    assert.equal((await prefs()).streamOnly, true);
+    for (const [provider, value] of [
+      ["chatlive", false],
+      ["hybrid", true],
+    ]) {
+      const checked = await run(
+        `applyPrefs({...prefs, platform:"darwin", hybridBuild:true, provider:"${provider}", model:"gpt-live-1.2"}); openSettings("ai"); { const toggle=${streamSwitch}; const checked=toggle.getAttribute("aria-checked"); toggle.click(); checked }`,
+      );
+      assert.equal(checked, String(!value));
+      await until(
+        () => saved().streamOnly === value,
+        "the stream setting to be saved",
+      );
+    }
     // With ChatGPT, people choose whether it hears them. Other AIs only say so.
     const choice = row("Turn speech into text");
     await open("voice");

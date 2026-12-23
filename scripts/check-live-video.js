@@ -80,6 +80,8 @@ async function experiment(questions, shapes) {
     if (shapes && word) {
       const [color, shape] = word.split(" ");
       ctx.fillStyle = color;
+      ctx.save();
+      ctx.translate(Math.sin(frame / 12) * 100, Math.sin(frame / 10) * 26);
       ctx.beginPath();
       if (shape === "CIRCLE") ctx.arc(480, 270, 208, 0, 2 * Math.PI);
       else if (shape === "SQUARE") ctx.rect(280, 70, 400, 400);
@@ -90,6 +92,7 @@ async function experiment(questions, shapes) {
         ctx.closePath();
       }
       ctx.fill();
+      ctx.restore();
     } else ctx.fillText(word, 480, 270);
     ctx.fillStyle = "black";
     ctx.fillRect((frame++ * 7) % 940, 515, 18, 12);
@@ -108,6 +111,7 @@ async function experiment(questions, shapes) {
       ch.addEventListener("message", ({ data }) => {
         const e = JSON.parse(data);
         if (e.type === "session.started") ready = true;
+        if (e.type === "error" || e.type === "session.closed") error = true;
         if (!trial) return;
         if (e.type === "input_transcript.added") trial.question += e.item.text;
         if (e.type === "output_transcript.added") trial.reply += e.item.text;
@@ -150,7 +154,10 @@ async function experiment(questions, shapes) {
       (r) => r.type === "outbound-rtp" && r.kind === "video",
     );
     return {
-      frames: video?.framesEncoded || 0,
+      frames: video?.framesSent || 0,
+      width: video?.frameWidth,
+      height: video?.frameHeight,
+      packetsLost: report.get(video?.remoteId)?.packetsLost,
       bytes: video?.bytesSent || 0,
       codec: report.get(video?.codecId)?.mimeType,
       feedback: !!report.get(video?.remoteId),
@@ -174,9 +181,16 @@ async function experiment(questions, shapes) {
     const results = [];
     for (const clip of clips) {
       const before = await stats();
-      word = shapes ? drawOne(colors) + " " + drawOne(types) : drawOne(pool);
+      // The control word appears in audio only. Leave the canvas blank.
+      const control = results.length === 0;
+      word = control
+        ? ""
+        : shapes
+          ? drawOne(colors) + " " + drawOne(types)
+          : drawOne(pool);
       trial = {
-        target: word,
+        control,
+        target: control ? "BANANA" : word,
         question: "",
         reply: "",
         delegations: 0,
@@ -198,6 +212,9 @@ async function experiment(questions, shapes) {
         bytes: after.bytes - before.bytes,
         codec: after.codec,
         feedback: after.feedback,
+        width: after.width,
+        height: after.height,
+        packetsLost: after.packetsLost,
       });
       trial = null;
     }
@@ -219,8 +236,9 @@ async function main() {
       "Requires a Mac and --chatgpt-synthetic. Uses ChatGPT plan capacity.",
     );
   const shapes = process.argv.includes("--shapes");
-  const clips = (
-    shapes
+  const clips = [
+    "Please repeat after me, banana.",
+    ...(shapes
       ? [
           "Hey, can you see this? What color and shape am I holding up?",
           "And how about now? Tell me the new color and shape you see.",
@@ -228,8 +246,8 @@ async function main() {
       : [
           "What word do you see right now? Just say that word.",
           "I changed it. What is the new word? Just say the word aloud.",
-        ]
-  ).map(say);
+        ]),
+  ].map(say);
   const win = new BrowserWindow({
     show: false,
     webPreferences: {
@@ -254,6 +272,7 @@ async function main() {
     null,
     {
       provider: "chatlive",
+      streamOnly: !process.argv.includes("--planner-prompt"),
       preferences: "",
       frame: deny,
       act: deny,
@@ -286,30 +305,45 @@ async function main() {
   const sdp = await client.offer(offer);
   await run("window.accept(" + JSON.stringify({ sdp }) + ")");
   const trials = await results;
-  let hits = 0;
+  let hits = 0,
+    audio = false,
+    transport = true;
   for (const trial of trials) {
-    const hit =
+    const sent =
       trial.frames > 0 &&
       trial.bytes > 0 &&
-      trial.target.split(" ").every((part) =>
-        trial.reply
-          .toUpperCase()
-          .split(/[^A-Z]+/)
-          .includes(part),
-      );
-    if (hit) hits++;
+      trial.feedback &&
+      trial.codec === "video/H264";
+    if (!trial.control && !sent) transport = false;
+    const answer = trial.reply
+      .toUpperCase()
+      .replace(/[^A-Z]+/g, " ")
+      .trim();
+    // Reject lists of guesses, negations and acknowledgement fillers.
+    const hit =
+      !trial.delegations &&
+      (trial.control || sent) &&
+      answer.replace(
+        /^(?:(?:IT S|I SEE|THAT S|THERE S|A|AN|THE WORD IS) )+/,
+        "",
+      ) === trial.target;
+    if (trial.control) audio = hit;
+    else if (hit) hits++;
     console.log(JSON.stringify({ ...trial, hit }));
   }
   finish(
-    hits === 2 && !blocked ? 0 : 1,
-    "Direct video answers " +
+    !audio || !transport || blocked ? 2 : hits === 2 ? 0 : 1,
+    "Audio control " +
+      (audio ? "passed" : "failed") +
+      ". " +
+      "Direct video answers " +
       hits +
       "/2. Blocked extra requests " +
       blocked +
       ".",
   );
 }
-setTimeout(() => finish(2, "Timeout"), 65000).unref();
+setTimeout(() => finish(2, "Timeout"), 80000).unref();
 app
   .whenReady()
   .then(main)

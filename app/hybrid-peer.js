@@ -6,6 +6,8 @@ function hybridPeer({ token, mic, display, bridge, failed }) {
   const tracks = [];
   let closed = false,
     ready = false,
+    video,
+    attaching,
     stopGather;
   const deadline = setTimeout(() => fail("GPT-Live timed out."), 35000);
   function close() {
@@ -48,11 +50,17 @@ function hybridPeer({ token, mic, display, bridge, failed }) {
       fail();
   };
   channel.onclose = channel.onerror = () => fail();
-  channel.onmessage = ({ data }) => {
+  channel.onmessage = async ({ data }) => {
     if (closed || typeof data !== "string") return;
     try {
       const event = JSON.parse(data);
-      if (event.type === "session.started") {
+      // Attach once, after session startup. Keep subsequent messages in
+      // order while the sender is attaching, including any session errors.
+      if (event.type === "session.started" && !attaching)
+        attaching = video.sender.replaceTrack(tracks[1]);
+      if (attaching && !ready) {
+        await attaching;
+        if (closed) return;
         clearTimeout(deadline);
         ready = true;
       }
@@ -87,7 +95,7 @@ function hybridPeer({ token, mic, display, bridge, failed }) {
         track.onended = () => fail();
       }
       peer.addTrack(tracks[0]);
-      const video = peer.addTransceiver(tracks[1], { direction: "sendonly" });
+      video = peer.addTransceiver("video", { direction: "sendonly" });
       const offer = await peer.createOffer();
       if (closed) return;
       await peer.setLocalDescription(offer);

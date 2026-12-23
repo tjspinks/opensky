@@ -1,4 +1,4 @@
-> **Opensky Hybrid for Mac** — This fork adds live screen sharing and GPT-6.1 Terra desktop actions. Choose **Use a subscription** for ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud. The experimental ChatGPT voice connection sends video, but the video-only test failed all four targets. Verified answers currently use screenshots. [Setup, build and test instructions](docs/hybrid-mac.md). The download links below lead to upstream releases without Hybrid.
+> **Opensky Hybrid for Mac** — Choose **Use a subscription** for ChatGPT, GitHub Copilot, Google Antigravity or Ollama Cloud. ChatGPT live voice defaults to **Stream only**. It sends video and stops if the voice model delegates. The subscription failed our video recognition test. For screenshot-assisted voice and desktop actions, turn Stream only off under **Settings → Your AI**. [Setup and test results](docs/hybrid-mac.md). Download links below lead to upstream releases without Hybrid.
 
 <p align="center">
   <a href="https://saadkamal.github.io/opensky/"><img src="docs/social.png" width="600" alt="Opensky — Your computer, by voice. Open source. Use your ChatGPT plan, your own key or local AI."></a>

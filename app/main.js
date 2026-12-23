@@ -833,6 +833,7 @@ function change(name, value) {
       "preferences",
       "speed",
       "localVoice",
+      "streamOnly",
       "voice",
       "shareControls",
       "oneWindow",
@@ -858,6 +859,7 @@ function settings() {
     version: app.getVersion(),
     packaged: app.isPackaged,
     hybridBuild,
+    streamOnly: config.streamOnly !== false,
     automaticUpdates: config.automaticUpdates !== false,
     updatesItself: updates.installs(),
     updateProgress,
@@ -3032,7 +3034,7 @@ let chosen = "";
 function configured() {
   return Boolean(config.provider || availableKey(config, providerEnv));
 }
-function connect() {
+function connect(streamOnly = false) {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
   if (!configured())
     throw Error(
@@ -3041,6 +3043,12 @@ function connect() {
       ),
     );
   clearTimeout(idleTimer);
+  // A typed request can leave a screenshot-capable client warm for 90s.
+  // Never reuse it for a voice session restricted to the media tracks.
+  if (streamOnly && live instanceof Hybrid && !live.streamOnly) {
+    live.close();
+    live = null;
+  }
   if (live) return live;
   const mode = provider();
   const key = apiKey();
@@ -3114,6 +3122,7 @@ function connect() {
   }
   return (live = new Client(key, {
     prepare,
+    streamOnly,
     hybridReady: (token) => ui("hybridReady", token),
     hybridSend: (token, event) => ui("hybridSend", { token, event }),
     hybridPause: (token, id) => ui("hybridPause", { token, id }),
@@ -3434,7 +3443,9 @@ async function startListening(requested, automatic) {
   request = undefined;
   driver.beginInput?.();
   guard.access.warm?.();
-  const client = connect();
+  const client = connect(
+    ["chatlive", "hybrid"].includes(provider()) && config.streamOnly !== false,
+  );
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
