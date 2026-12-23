@@ -150,6 +150,7 @@ const {
   approve,
   patchMatches,
   leftText,
+  movement,
   reviewing,
   reviewCount,
 } = require("./controls/review");
@@ -626,6 +627,7 @@ const guard = new Guard({
   reviewMode,
   patchMatches,
   leftText,
+  movement,
 });
 function reviewMode() {
   return reviewLevel(config);

@@ -11,6 +11,18 @@ app.on("window-all-closed", () => {});
 const tell = (message) =>
   process.stdout.write("APPS " + JSON.stringify(message) + "\n");
 
+// Pages that never stand still, as in games and advertisements. The text box is
+// smaller, because Opensky compares the whole window for a very large one.
+const waves =
+  "body { background: repeating-linear-gradient(60deg, #036 0 14px, #6cf 14px 28px); background-size: 200px 200px; animation: waves 3s linear infinite } @keyframes waves { to { background-position: 400px 200px } } textarea { height: 130px !important }";
+const lively = {
+  waves,
+  // The page shows through.
+  glass: waves + "textarea, button { background: #fff9 }",
+  // The button lights up and dims.
+  glow: "button { animation: glow .9s ease-in-out infinite alternate } @keyframes glow { from { background: #fc6; box-shadow: 0 0 0 #f60 } to { background: #f60; box-shadow: 0 0 26px #f60 } }",
+};
+
 async function open(title, x) {
   const win = new BrowserWindow({
     width: 400,
@@ -60,6 +72,15 @@ app.whenReady().then(async () => {
         for (const el of [box, document.querySelector("button")])
           el.style.background = window.tinted ? "#fc6" : "#6cf";`,
       ),
+    animate: (kind) =>
+      editor.run(`document.getElementById("lively")?.remove();
+        const css = ${JSON.stringify(lively[kind] ?? "")};
+        if (css) {
+          const style = document.createElement("style");
+          style.id = "lively";
+          style.textContent = css;
+          document.head.append(style);
+        }`),
     clear: () =>
       Promise.all(
         [other, editor].map((w) =>
