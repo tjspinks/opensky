@@ -81,10 +81,31 @@ app.whenReady().then(async () => {
           style.textContent = css;
           document.head.append(style);
         }`),
+    // Code editors and web terminals draw the text themselves. Their text box is
+    // as small as the cursor and moves along with it.
+    cursor: () =>
+      editor.run(`box.style = "position:absolute;left:12px;top:12px;width:2px;" +
+          "height:18px;padding:0;border:0;opacity:0;overflow:hidden;resize:none";
+        const text = document.createElement("pre");
+        text.style = "margin:4px;height:200px;font:15px monospace";
+        document.body.prepend(text);
+        const draw = () => {
+          text.textContent = box.value;
+          const end = document.createRange();
+          end.selectNodeContents(text);
+          const { right } = end.getBoundingClientRect();
+          box.style.left = (box.value ? right : 12) + "px";
+        };
+        box.oninput = window.draw = draw;
+        document.onmousedown = (event) => {
+          if (event.target.localName === "button") return;
+          event.preventDefault();
+          box.focus();
+        };`),
     clear: () =>
       Promise.all(
         [other, editor].map((w) =>
-          w.run(`box.value = ""; window.count = 0;
+          w.run(`box.value = ""; window.count = 0; window.draw?.();
             document.querySelector("button").textContent = "Count";`),
         ),
       ),

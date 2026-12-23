@@ -592,6 +592,17 @@ async function verify() {
       },
     );
   }
+  // On Mac and Windows, the box that has the keyboard is only the cursor then.
+  if (!second) {
+    steps = undefined;
+    tell("cursor");
+    await wait(300);
+    await scenario("an editor that names only its cursor", {}, async () => {
+      await listen();
+      await speak();
+      await until(() => ended.length, "an end", 15000);
+    });
+  }
   tell("quit");
   await wait(200);
   assert.deepEqual(failures, []);

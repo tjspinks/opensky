@@ -113,6 +113,8 @@ function overlap(a, b) {
 // An app on X11 can answer one time and not the next. X numbers its window.
 const sameWindow = (a, b) =>
   ["window", "source"].some((k) => !!a[k] && a[k] === b[k]);
+// An editor can name only the spot at its cursor instead of the whole box.
+const tiny = (area) => !!area && (area.w < 10 || area.h < 6);
 // What has to look the same before keys are sent: the control that gets them.
 // Without one, its whole window. Null means the whole screen, which is also
 // the answer when the system couldn't say. False means keys would now go
@@ -128,11 +130,10 @@ function keyArea(seen, now, touched = false) {
     // A browser can name the whole page for a moment, whichever box has the
     // keys. That says too little, so its window counts. So it does after the
     // person did something: the same box can now belong to another chat.
-    // An editor can name only the spot at its cursor, which says too little too.
-    const tiny = !!area && (area.w < 10 || area.h < 6);
+    // So does the spot at a cursor.
     if (
       !touched &&
-      !tiny &&
+      !tiny(area) &&
       (!area || area.w * area.h <= (frame.w * frame.h) / 2)
     )
       return { ...area, field: true };
@@ -165,7 +166,8 @@ class Guard {
     read,
     approve,
     patchMatches,
-    leftText = () => false,
+    leftText = (old, now, area) =>
+      !patchMatches(old, now, { action: "type" }, area),
     movement,
     scrollChanged,
     showLabel,
@@ -1277,18 +1279,19 @@ class Guard {
       Number.isFinite(step.y);
     const scrolling =
       step.action === "scroll" && this.scrollChanged && hand?.scroll;
-    const field =
-      step.action === "type" &&
-      this.aimed?.field &&
-      overlap(this.aimed.field, this.aimed.frame || everything);
+    let field = step.action === "type" && this.aimed?.field;
+    if (field) {
+      const frame = this.aimed.frame || everything;
+      field = overlap(field, frame);
+      // The text goes on from there, so look for it in the whole window.
+      if (tiny(field)) field = overlap(frame, everything);
+    }
     const unchanged = (frame) =>
       frame === earlier ||
       (local && this.patchMatches(earlier, frame, step)) ||
       (scrolling &&
         !this.scrollChanged(earlier, frame, { ...scrolling, dy: step.dy })) ||
-      (field &&
-        this.patchMatches(earlier, frame, step, field) &&
-        !this.leftText(earlier, frame, field, step.text));
+      (field && !this.leftText(earlier, frame, field, step.text));
     let frame = await next();
     let same = unchanged(frame);
     if (same) {
@@ -1443,6 +1446,11 @@ class Guard {
     const did = (what) =>
       hand?.[what] != null && this[what]() - hand[what] > (hand.own[what] ?? 0);
     this.strayed = again || did("clicks") || did("strokes");
+    // A page that goes on to another box by itself took the text, as for each
+    // digit of a code.
+    const box = at?.field?.id;
+    if (field && box && !this.strayed && sameWindow(this.aimed, at))
+      same &&= frame === earlier || box === this.aimed.field.id;
     const clicked = this.strayed && !!hand?.keys;
     const lost =
       !!more &&

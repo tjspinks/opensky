@@ -1787,6 +1787,96 @@ test("a few words in a large text box count as typed, and its cursor doesn't", a
   }
 });
 
+test("text counts as typed where an editor names only the spot at its cursor", async () => {
+  // Code editors and terminals keep a tiny box there, and it moves on with it.
+  places.typed = box(400, 300, 150, 12);
+  places.spot = box(400, 296, 4, 20);
+  for (const [draws, typed] of [
+    ["typed", true],
+    ["spot", false],
+    [null, false],
+  ]) {
+    const field = { id: "cursor", ...places.spot };
+    const desk = desktop({
+      focus: { window: "browser", frame: places.browser, field },
+    });
+    const step = { action: "type", text: "See you at 5 tomorrow" };
+    await desk.look();
+    await desk.guard.before(step, fine);
+    if (draws) desk.draw(draws, 30);
+    await desk.guard.after(step, null, { settle: true });
+    assert.equal(desk.guard.unverified, !typed, String(draws));
+  }
+});
+test("a code counts as typed once the page goes on to the next box", async () => {
+  // Each box takes one digit, and a 1 is narrow. The ring moves on with it.
+  const first = box(300, 200, 64, 72);
+  places.digit = box(324, 222, 8, 26);
+  places.under = box(300, 268, 64, 4);
+  for (const [what, act, typed] of [
+    ["it went on", (desk) => (desk.focus.field.id = "last"), true],
+    ["it stayed", () => {}, false],
+    [
+      "the person clicked there",
+      (desk) => ((desk.focus.field.id = "last"), desk.clicks++),
+      false,
+    ],
+  ]) {
+    const field = { id: "first", ...first };
+    const desk = desktop({
+      focus: { window: "browser", frame: places.browser, field },
+    });
+    const step = { action: "type", text: "182913" };
+    desk.draw("under", 90);
+    await desk.look();
+    await desk.guard.before(step, fine);
+    const hand = { ...desk.guard.hands(), own: {} };
+    desk.draw("under", 230);
+    desk.draw("digit", 20);
+    act(desk);
+    await desk.guard.after(step, undefined, { settle: true, hand });
+    assert.equal(desk.guard.unverified, !typed, what);
+  }
+});
+test("a line or a ring at a text box isn't text", async () => {
+  // Such as the line that some apps draw below the box in use.
+  const { x, y, width, height } = address;
+  const at = {
+    text: [box(x + 10, y + 10, 60, 12)],
+    letter: [box(x + 10, y + 10, 10, 12)],
+    dots: [box(x + 10, y + 20, 12, 2)],
+    bar: [box(x + 10, y + 16, 48, 2)],
+    line: [box(x, y + height - 4, width, 4)],
+    top: [box(x, y, width * 0.6, 4)],
+    ring: [
+      box(x - 2, y - 2, width + 4, 4),
+      box(x - 2, y + height - 2, width + 4, 4),
+      box(x - 2, y, 4, height),
+      box(x + width - 2, y, 4, height),
+    ],
+  };
+  let shade = 20;
+  for (const [what, text, typed] of [
+    ["text", "example.org", true],
+    ["letter", "5", true],
+    ["dots", "...", true],
+    ["bar", "example.org", false],
+    ["line", "example.org", false],
+    ["top", "example.org", false],
+    ["ring", "example.org", false],
+  ]) {
+    const desk = desktop();
+    const step = { action: "type", text };
+    for (const [i, part] of at[what].entries()) places[what + i] = part;
+    await desk.look();
+    await desk.guard.before(step, fine);
+    for (const i of at[what].keys()) desk.draw(what + i, shade);
+    shade++;
+    await desk.guard.after(step, null, { settle: true });
+    assert.equal(desk.guard.unverified, !typed, what);
+  }
+});
+
 test("a blinking caret is not a change", async () => {
   places.caret = box(330, 64, 2, 24);
   const desk = desktop();

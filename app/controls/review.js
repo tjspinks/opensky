@@ -195,23 +195,37 @@ function inside(size, { x, y, w, h }) {
 }
 // Whether typing left something in this box. In a large one, a short sentence
 // changes fewer pixels than patchMatches lets through. It's always wider than
-// the blinking cursor though, by at least 1.5 pixels for each letter.
+// the blinking cursor though, by at least 1.5 pixels for each letter. It's also
+// at least two pixels high, even on a large screen, and never right at the upper
+// or lower edge. A line or a ring is drawn there when a box gets the keyboard.
 function leftText(old, current, area, text) {
   if (!old || !current || old === current) return false;
-  const a = region(old, { action: "type" }, null, area),
-    b = region(current, { action: "type" }, null, area);
+  const step = { action: "type" };
+  // Signs such as a dash can be as thin as a line.
+  const thin = !/[\p{L}\p{N}]/u.test(text);
+  if (thin && !patchMatches(old, current, step, area)) return true;
+  const a = region(old, step, null, area),
+    b = region(current, step, null, area);
   const { width, height } = a.getSize(),
     other = b.getSize();
   if (width !== other.width || height !== other.height) return false;
+  const full = nativeImage.createFromDataURL(old).getSize();
+  const y = (area.y * full.height) / 1000 - placeOf(full, step, area).y,
+    h = (area.h * full.height) / 1000;
+  const trim = thin ? -edge : Math.min(3, Math.floor(h * 0.15));
+  const top = Math.max(0, Math.floor(y) + trim),
+    bottom = Math.min(height, Math.ceil(y + h) - trim);
   const first = a.toBitmap(),
     second = b.toBitmap();
   const letters = [...text.replace(/\s/g, "")].length;
-  const wide = Math.max(4, Math.min(40, letters * 1.5));
-  const columns = new Set();
-  for (let i = 0; i < first.length; i += 4)
+  const wide = Math.max(4, Math.min(40, letters * 1.5, width / 2));
+  const columns = new Set(),
+    rows = new Set();
+  for (let i = top * width * 4; i < bottom * width * 4; i += 4)
     if (differs(first, second, i)) {
       columns.add((i / 4) % width);
-      if (columns.size >= wide) return true;
+      rows.add(Math.floor(i / 4 / width));
+      if (columns.size >= wide && (thin || rows.size > 1)) return true;
     }
   return false;
 }
