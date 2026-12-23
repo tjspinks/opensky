@@ -480,6 +480,10 @@ async function verify() {
   // Where nothing ever stands still, no picture is like the one before.
   for (const [kind, name] of [
     ["waves", "on a page that never stands still"],
+    ["bubbles", "never: bubbles"],
+    ["pulse", "never: pulse"],
+    ["drift", "never: drift"],
+    ["snow", "never: snow"],
     // Without a name, a button that never looks the same isn't clicked.
     ...(linux
       ? []
