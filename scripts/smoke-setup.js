@@ -120,6 +120,14 @@ module.exports = async function checkSetup({
     run(
       `{const f=view.querySelector(".field");f.value=${JSON.stringify(value)};f.oninput()}`,
     );
+  if (process.platform === "darwin") {
+    await type("sk-proj-" + "0".repeat(40));
+    await sees('view.textContent.includes("GPT-Live 1.2 · Hybrid")');
+    await sees(
+      'view.textContent.includes("Your voice and screen go to OpenAI until you stop.")',
+    );
+    assert.equal(await run('view.textContent.includes("{service}")'), false);
+  }
   await type("no-such-key");
   await sees('view.textContent.includes("doesn’t recognize this key")');
   assert(await run('$("next").disabled'));

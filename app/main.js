@@ -54,6 +54,7 @@ const {
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
+const { Hybrid } = require("./hybrid");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
@@ -552,14 +553,19 @@ const guard = new Guard({
     let keyboard = false,
       clicked = false,
       touched = false;
-    const spoken = await canHearAnswer(proposal.signal);
+    const spoken =
+      !(live instanceof Hybrid && live.token) &&
+      (await canHearAnswer(proposal.signal));
     const globalKeys = driver.approvalKeys
       ? await driver.approvalKeys(proposal.signal).catch(() => false)
       : !driver.gnome;
     if (proposal.signal.aborted) return false;
     const front = mac ? keepFront({ read: frontApp, delay }) : null;
     let allowed;
+    let resume;
     try {
+      resume = await live?.pauseForReview?.();
+      proposal.signal.throwIfAborted();
       allowed = await approve(proposal, tr, {
         locale,
         display: shared(),
@@ -598,6 +604,7 @@ const guard = new Guard({
       }
     } finally {
       // Also when the question couldn't be shown.
+      resume?.();
       front?.stop();
     }
     if (allowed && keyboard && driver.waitForApprovalRelease)
@@ -686,6 +693,7 @@ const permissionState = () =>
     driver.gnome,
   );
 const login = new Login({ app });
+const hybridBuild = app.getName?.() === "Opensky Hybrid";
 const updates = new Updates({
   tr,
   app,
@@ -740,7 +748,7 @@ function tellNews() {
       left: { label: tr("Change"), act: "settings", page: "ask" },
       right: { label: tr("OK"), act: "dismiss" },
     });
-  if (updates.shouldTell(config.automaticUpdates))
+  if (!hybridBuild && updates.shouldTell(config.automaticUpdates))
     return ui("offer", {
       ...(updates.installs()
         ? {
@@ -779,7 +787,7 @@ function tellNews() {
   });
 }
 async function checkForUpdates() {
-  await updates.check();
+  if (!hybridBuild) await updates.check();
 }
 function write(next) {
   // A full disk must not truncate the previous shortcut, approvals or keys.
@@ -815,7 +823,7 @@ function change(name, value) {
     throw Error("Turn on Voice first.");
   write(next);
   if (name === "oneWindow" || name === "shareControls") request = undefined;
-  if (name === "automaticUpdates") updates.schedule(value);
+  if (name === "automaticUpdates" && !hybridBuild) updates.schedule(value);
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
@@ -848,6 +856,7 @@ function settings() {
   return {
     version: app.getVersion(),
     packaged: app.isPackaged,
+    hybridBuild,
     automaticUpdates: config.automaticUpdates !== false,
     updatesItself: updates.installs(),
     updateProgress,
@@ -882,10 +891,12 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
-    autoListen: listensOnOpen(config, {
-      voiceHere: !!whisper,
-      direct: hearsDirectly(),
-    }),
+    autoListen:
+      connection !== "hybrid" &&
+      listensOnOpen(config, {
+        voiceHere: !!whisper,
+        direct: hearsDirectly(),
+      }),
     packagedVoice: !!whisper,
     onboarded: !!config.onboarded,
     setupStep: config.setupStep || "",
@@ -1040,6 +1051,8 @@ handle("connect", async (choice) => {
   const { connection, model, key = "", address } = choice || {};
   if (typeof key !== "string" || typeof model !== "string")
     throw Error("Choose a model first.");
+  if (connection === "hybrid" && !mac)
+    throw Error("GPT-Live currently needs a Mac.");
   const same = connection === provider() && config.provider;
   const prepare = () =>
     saveConfig(
@@ -1348,7 +1361,7 @@ function presenceState() {
     keys: labels(shortcut),
     busy: busy || reviewing(),
     listening: waylandOnly || config.voice === false ? undefined : voice,
-    updates: !waylandOnly,
+    updates: !waylandOnly && !hybridBuild,
     updateReady: !!updates.ready,
     settings: !waylandOnly,
     text: tr("Ready"),
@@ -1798,6 +1811,7 @@ async function followScreen({ pointer = false, idle = false } = {}) {
 let pictures = [];
 let left = { pictures };
 function workOn(display) {
+  if (live instanceof Hybrid && live.token) return false;
   const from = shared();
   if (!workScreen.follow(display.id)) return false;
   displayVersion++;
@@ -2998,6 +3012,7 @@ function connect() {
     openai: OpenAI,
     google: Google,
     api: Live,
+    hybrid: Hybrid,
     gemini: Gemini,
     routerlive: Gemini,
     here: LocalVision,
@@ -3056,6 +3071,16 @@ function connect() {
   }
   return (live = new Client(key, {
     prepare,
+    hybridReady: (token) => ui("hybridReady", token),
+    hybridSend: (token, event) => ui("hybridSend", { token, event }),
+    hybridPause: (token, id) => ui("hybridPause", { token, id }),
+    hybridStop: () => stop(),
+    beginHybrid: () => {
+      acted = false;
+      request = undefined;
+      driver.beginInput?.();
+      numbers.clear();
+    },
     tr: trace,
     provider: mode,
     model: modelSettings(config, providerEnv)[mode],
@@ -3217,7 +3242,8 @@ function connect() {
       )
         phase = working ? "request" : "listening";
       // A picture from a moment ago comes with the counts from back then.
-      const { frame, hands } = (!windowOnly.active &&
+      const { frame, hands } = (mode !== "hybrid" &&
+        !windowOnly.active &&
         background !== true &&
         guard.takeFrame()) || {
         hands: guard.hands(),
@@ -3282,6 +3308,31 @@ ipcMain.on("audio", (_, bytes) => {
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
 });
+function hybridSession(event, token) {
+  return (
+    fromBar(event) &&
+    mac &&
+    voice &&
+    live instanceof Hybrid &&
+    typeof token === "string" &&
+    live.token === token
+  );
+}
+ipcMain.handle("hybridOffer", async (event, token, sdp) => {
+  if (!hybridSession(event, token)) return;
+  try {
+    return { sdp: await live.offer(sdp) };
+  } catch (error) {
+    return { error: error.message };
+  }
+});
+ipcMain.on("hybridEvent", (event, token, data) => {
+  if (hybridSession(event, token) && typeof data?.type === "string")
+    live.receive(data);
+});
+ipcMain.on("hybridPaused", (event, token, id) => {
+  if (hybridSession(event, token)) live.confirmPause?.(id);
+});
 ipcMain.handle("voice", async (event, automatic = false, trialId) => {
   if (event.sender !== bar?.webContents) return;
   // A delayed trial request must never open a regular voice session.
@@ -3308,6 +3359,7 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
   }
 });
 async function startListening(requested, automatic) {
+  if (provider() === "hybrid" && (automatic || !mac)) return;
   if (windowOnly.active) {
     if (!automatic)
       end("note", tr("Type your request while One window only is on."));
@@ -3387,7 +3439,11 @@ async function startListening(requested, automatic) {
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
-  return { capture: !compositor, rate: client.rate || 24000 };
+  return {
+    capture: !compositor,
+    rate: client.rate || 24000,
+    ...(client instanceof Hybrid ? { hybrid: client.start() } : {}),
+  };
 }
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
 ipcMain.on("warm", () => {
@@ -4107,7 +4163,7 @@ else
       });
     presence = new Presence({ state: presenceState, choose, open: show, tr });
     applyPresence();
-    if (!waylandOnly) updates.schedule(config.automaticUpdates);
+    if (!waylandOnly && !hybridBuild) updates.schedule(config.automaticUpdates);
     // macOS activates the app on its first launch. That must not reveal a
     // login start; a later Dock click still opens the bar.
     app.on("activate", (_, visible) => {

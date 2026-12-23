@@ -4,7 +4,7 @@ Everything Opensky does, in one place: what each feature is for, how it behaves,
 
 It’s written for someone who joined today. You don’t need to know the code to follow it. If you do want the code, every feature ends with the files and tests behind it.
 
-This guide describes **Opensky 0.9.10**.
+This guide describes **Opensky 0.9.10**. The [Mac Hybrid build](docs/hybrid-mac.md) adds manual GPT-Live 1.2 screen sharing and voice, a separate screenshot-based action planner and local approval checks. It pins the display for a voice session and pauses both outgoing tracks for approval.
 
 **On this page**
 

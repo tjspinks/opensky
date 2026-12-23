@@ -27,6 +27,14 @@ const services = [
         detail: "Hears you directly, so your voice goes to OpenAI.",
         live: true,
       },
+      {
+        connection: "hybrid",
+        id: "gpt-live-1.2",
+        name: "GPT-Live 1.2 · Hybrid",
+        detail:
+          "Your voice and screen go to {service} until you stop. This can cost money.",
+        live: true,
+      },
     ],
   },
   {
@@ -187,7 +195,7 @@ const known = [
 ];
 const modelName = (id) => known.find((m) => m.id === id)?.name || id || "";
 const isLive = (connection) =>
-  ["api", "gemini", "routerlive", "minicpm"].includes(connection);
+  ["api", "hybrid", "gemini", "routerlive", "minicpm"].includes(connection);
 // A live model next to one that keeps speech here, for the same key.
 function livePair(connection) {
   const models = serviceFor(connection)?.models || [];

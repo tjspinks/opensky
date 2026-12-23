@@ -21,6 +21,7 @@ const checks = {
   deepseek: () => ["https://api.deepseek.com/models"],
 };
 checks.api = checks.openai;
+checks.hybrid = checks.openai;
 checks.google = checks.gemini;
 checks.routerlive = checks.openrouter;
 

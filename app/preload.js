@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("sky", {
         "hide",
         "result",
         "audio",
+        "hybridEvent",
+        "hybridPaused",
         "command",
         "next",
         "warm",
@@ -23,6 +25,7 @@ contextBridge.exposeInMainWorld("sky", {
     if (
       [
         "voice",
+        "hybridOffer",
         "settings",
         "set",
         "connect",

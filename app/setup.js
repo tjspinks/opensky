@@ -351,15 +351,27 @@ const screens = {
       h(
         ".ways.in.d2",
         null,
+        prefs.hybridBuild &&
+          way(
+            "big",
+            "key",
+            tr("Use an API key"),
+            tr(
+              "Your voice and screen go to {service} until you stop. This can cost money.",
+              { service: "OpenAI" },
+            ),
+            "key",
+            "GPT-Live 1.2",
+          ),
         way(
-          "big",
+          prefs.hybridBuild ? "" : "big",
           "chat",
           tr("Use ChatGPT"),
           tr(
             "Sign in with the account you have. Requests count toward your plan.",
           ),
           "chatgpt",
-          tr("Best for most people"),
+          !prefs.hybridBuild && tr("Best for most people"),
         ),
         way(
           "",
@@ -368,13 +380,14 @@ const screens = {
           tr("Private and free. One 1.9 GB download."),
           "local",
         ),
-        way(
-          "",
-          "key",
-          tr("Use an API key"),
-          tr("OpenAI, Google, OpenRouter, Vercel and more."),
-          "key",
-        ),
+        !prefs.hybridBuild &&
+          way(
+            "",
+            "key",
+            tr("Use an API key"),
+            tr("OpenAI, Google, OpenRouter, Vercel and more."),
+            "key",
+          ),
         way(
           "",
           "server",
@@ -657,7 +670,18 @@ const screens = {
       { disabled: true },
     );
     function pick(found) {
-      service = found;
+      service = {
+        ...found,
+        models: found.models.filter(
+          (m) => m.connection !== "hybrid" || prefs.platform === "darwin",
+        ),
+      };
+      if (prefs.hybridBuild)
+        service.models.sort(
+          (a, b) =>
+            Number(b.connection === "hybrid") -
+            Number(a.connection === "hybrid"),
+        );
       tag.replaceChildren(h("i.st.ok"), service.name);
       privacy();
       choice = service.models[0];
@@ -667,7 +691,7 @@ const screens = {
           service.models.map((m, i) => ({
             value: m.connection + " " + m.id,
             title: m.name,
-            detail: tr(m.detail),
+            detail: tr(m.detail, { service: service.name }),
             badge: !i && service.models.length > 1 && tr("Suggested"),
           })),
           choice.connection + " " + choice.id,

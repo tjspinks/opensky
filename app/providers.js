@@ -22,6 +22,7 @@ const names = {
   openai: "OpenAI",
   google: "Google",
   api: "OpenAI",
+  hybrid: "OpenAI",
   vercel: "Vercel AI Gateway",
   deepseek: "DeepSeek",
   custom: "OpenAI-compatible API",
@@ -35,6 +36,7 @@ const slots = {
   openai: "secret",
   google: "geminiSecret",
   api: "secret",
+  hybrid: "secret",
   vercel: "gatewaySecret",
   deepseek: "deepseekSecret",
   custom: "customSecret",
@@ -47,6 +49,7 @@ const variables = {
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   api: "OPENAI_API_KEY",
+  hybrid: "OPENAI_API_KEY",
   vercel: "AI_GATEWAY_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
   custom: "OPENSKY_CUSTOM_API_KEY",
@@ -71,6 +74,7 @@ function takeProviderEnvironment(env) {
   return settings;
 }
 const liveModels = {
+  hybrid: ["gpt-live-1.2"],
   gemini: ["gemini-4-live", "gemini-3.8-live"],
   routerlive: ["google/gemini-3.8-live"],
 };
@@ -78,6 +82,7 @@ const defaults = {
   openai: "gpt-6.1-terra",
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
+  hybrid: liveModels.hybrid[0],
   vercel: "openai/gpt-6.1-terra",
   deepseek: "deepseek-flash",
   custom: "",
@@ -170,7 +175,11 @@ function saveConfig(config, prefs, storage, env = process.env) {
   if (id === "ollama" && !localModel(model))
     throw Error("Use a locally installed model.");
   if (liveModels[id] && !liveModels[id].includes(model))
-    throw Error("Select a supported Gemini Live model.");
+    throw Error(
+      id === "hybrid"
+        ? "Select GPT-Live-1.2."
+        : "Select a supported Gemini Live model.",
+    );
   // Settings resubmits the previous approval level on every save. A new
   // connection or custom API root must not inherit it silently.
   const customRoot = id === "custom" ? normalizeBaseUrl(prefs.baseUrl) : null;
@@ -232,7 +241,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
       if (id === "vercel" && /^(sk-|AIza|AQ\.|vcp_)/.test(key))
         throw Error("Use a Vercel AI Gateway API key.");
       if (
-        ["openai", "api", "deepseek", "trustedrouter"].includes(id) &&
+        ["openai", "api", "hybrid", "deepseek", "trustedrouter"].includes(id) &&
         key.startsWith("sk-or-")
       )
         throw Error("Choose OpenRouter for this key.");
@@ -246,7 +255,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
       if (["gemini", "google"].includes(id) && key.startsWith("sk-"))
         throw Error("Use a Gemini API key from Google AI Studio.");
       if (
-        ["openai", "api", "deepseek", "trustedrouter"].includes(id) &&
+        ["openai", "api", "hybrid", "deepseek", "trustedrouter"].includes(id) &&
         /^(AIza|AQ\.)/.test(key)
       )
         throw Error("Choose Google for this key.");

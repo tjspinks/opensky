@@ -27,6 +27,7 @@ let prefs,
   recordTimer,
   recorder,
   display,
+  hybrid,
   opening,
   displayVersion = 0,
   version = 0;
@@ -349,6 +350,8 @@ function releaseDisplay() {
 }
 function reset() {
   version++;
+  hybrid?.close();
+  hybrid = null;
   releaseDisplay();
   clearTimeout(audioTimer);
   context?.close();
@@ -364,7 +367,9 @@ async function startVoice(automatic, trialId) {
   const session = await sky.invoke("voice", automatic, trialId);
   if (v !== version || !session) return;
   voice = true;
-  show("listening");
+  if (session.hybrid)
+    show("working", tr("Connecting to {service}", { service: "OpenAI" }));
+  else show("listening");
   const mic = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
@@ -407,7 +412,7 @@ async function startVoice(automatic, trialId) {
       refresh();
     }
     wave.set(loudness(data));
-    sky.send("audio", data);
+    if (!session.hybrid) sky.send("audio", data);
   };
   context
     .createMediaStreamSource(stream)
@@ -417,7 +422,23 @@ async function startVoice(automatic, trialId) {
   if (v === version && session.capture) {
     try {
       await capture();
+      if (v === version && session.hybrid) {
+        hybrid = hybridPeer({
+          token: session.hybrid,
+          mic,
+          display,
+          bridge: sky,
+          failed(reason) {
+            if (v !== version) return;
+            sky.send("stop");
+            reset();
+            startErrorTimer = setTimeout(() => fail(Error(reason)), 60);
+          },
+        });
+        await hybrid.start();
+      }
     } catch (error) {
+      if (session.hybrid) throw error;
       // Cancelling one screen request leaves the microphone running.
       if (error !== screenCancelled) throw error;
     }
@@ -811,6 +832,15 @@ sky.on("ui", async (name, data) => {
       // Carry on can arrive before the first transcript, with the mic still on.
       else if (mode === "paused") show("listening");
       break;
+    case "hybridReady":
+      if (hybrid && data === hybrid.token) show("listening");
+      break;
+    case "hybridSend":
+      if (hybrid && data.token === hybrid.token) hybrid.send(data.event);
+      break;
+    case "hybridPause":
+      if (hybrid && data.token === hybrid.token) hybrid.pause(data.id);
+      break;
     case "review":
       // The question has its own window, right on top of the bar.
       if (data) show("waiting", tr("Waiting for you"));
@@ -870,6 +900,11 @@ sky.on("ui", async (name, data) => {
       reset();
       break;
     case "release":
+      if (hybrid) {
+        reset();
+        sky.send("stop");
+        break;
+      }
       // A previous task can finish while the microphone is opening.
       releaseDisplay();
       break;

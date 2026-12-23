@@ -59,6 +59,10 @@ The macOS and Windows apps include a Whisper server. It starts when you first us
 
 Use [trusted local servers](docs/local.md). Disable Ollama cloud features and Studio network sharing for offline use. Opensky restricts these requests to IPv4 loopback, rejects redirects and checks model metadata. The checks can catch a wrong server or model. They can’t authenticate another program running under your account. Keep other users and untrusted software away from the ports. The initial model and server downloads require internet access.
 
+### While GPT-Live Hybrid is listening on Mac
+
+OpenAI receives the selected display and microphone over WebRTC, including during silence. The action planner sends user transcript text and fresh screen images to the OpenAI Responses API. The live session receives short results. Approval pauses both outgoing tracks. Only clicks and shortcuts can approve a step in this mode. Stop closes the peer and cancels pending work. [See the Mac guide](docs/hybrid-mac.md).
+
 ### While Gemini Live is listening
 
 **Sharing continues through silence.** A private notification or someone talking nearby can become part of the session. Opensky samples your selected screen at up to one frame per second and sends extra images with typed commands and the results of actions. In text-only mode, it sends images on demand.

@@ -1,3 +1,5 @@
+> **Opensky Hybrid for Mac** — This fork adds GPT-Live 1.2 screen sharing and GPT-6.1 Terra desktop actions. [Setup, build and test instructions](docs/hybrid-mac.md). The download links below lead to upstream releases without Hybrid.
+
 <p align="center">
   <a href="https://saadkamal.github.io/opensky/"><img src="docs/social.png" width="600" alt="Opensky — Your computer, by voice. Open source. Use your ChatGPT plan, your own key or local AI."></a>
 </p>

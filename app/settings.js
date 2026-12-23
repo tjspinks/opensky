@@ -2,6 +2,7 @@
 // can't be saved, the control goes back and the page says why.
 let page = "";
 const followsWindow = () =>
+  prefs.provider !== "hybrid" &&
   prefs.screens?.some((s) => s.id === "auto" && s.selected);
 const here = () =>
   tr(
@@ -241,7 +242,11 @@ const pages = {
     const chat = prefs.provider === "chatgpt";
     const list = chat
       ? chatModels.map((m) => ({ ...m, connection: "chatgpt" }))
-      : (service?.models || []).filter((m) => !m.live || m.id === prefs.model);
+      : (service?.models || []).filter((m) =>
+          m.connection === "hybrid"
+            ? prefs.platform === "darwin"
+            : !m.live || m.id === prefs.model,
+        );
     const current = prefs.provider + " " + prefs.model;
     const key = (m) => m.connection + " " + m.id;
     if (prefs.model && !list.some((m) => key(m) === current))
@@ -268,7 +273,7 @@ const pages = {
           list.map((m, i) => ({
             value: key(m),
             title: m.name,
-            detail: tr(m.detail),
+            detail: tr(m.detail, { service: name }),
             badge: !i && list.length > 1 && !live && tr("Suggested"),
           })),
           current,
@@ -409,6 +414,7 @@ const pages = {
       ),
       section("language", tr("Language"), languageName(prefs.language)),
       prefs.voice &&
+        prefs.provider !== "hybrid" &&
         toggles(
           tr("Start listening when Opensky opens"),
           prefs.hears === "ai" &&
@@ -636,7 +642,7 @@ const pages = {
           prefs.shareControls,
           attempt((on) => set("shareControls", on)),
         ),
-      section("updates", tr("Updates"), ""),
+      !prefs.hybridBuild && section("updates", tr("Updates"), ""),
       opens(tr("Set up again"), "", () =>
         sky.invoke("openSetup", "welcome").catch(fail),
       ),
