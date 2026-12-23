@@ -538,8 +538,9 @@ const guard = new Guard({
   },
   // GNOME can't count clicks, but it tells when somebody else presses a key or
   // a button, and that ends the request. A click elsewhere moves the mouse too.
-  // X11 and Hyprland don't tell.
+  // X11 tells how long ago anyone used either of them. Hyprland doesn't.
   untouched: async (since) => {
+    if (driver.x11) return unusedSince(since, guard.signal);
     if (!driver.gnome) return false;
     sawPointer(await cursor());
     return !driver.typing() && mouseMoved < since;
@@ -2739,6 +2740,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       // Windows tells that a button went down, not how often.
       starts({ clicks: mac ? double : 1 });
       await driver.click(place, a === "right_click" ? "right" : "left", double);
+      hand.at = performance.now();
       // Look once, so the next press counts by itself.
       driver.clicks?.();
     };
@@ -3013,7 +3015,11 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     // A click or key can change focus. A wait, a move or a mark can't
     // authorize a different window to receive the next step.
     if (a.includes("click") || a === "press") returned = null;
-    if (a === "type") guard.wrote(s.text);
+    if (a === "type") {
+      guard.wrote(s.text);
+      // On X11, Opensky's own keys count as use too.
+      hand.at = performance.now();
+    }
     if (!localOnly) await delay(config.slow ? 250 : 55);
     await verify();
     if (
