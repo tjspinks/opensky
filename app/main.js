@@ -720,6 +720,7 @@ const updates = new Updates({
       });
     });
   },
+  renamed: (file) => login.repair(file),
   // An update is waiting, or was taken back.
   offered: () => {
     presence?.refresh();
@@ -4045,6 +4046,7 @@ if (
 else
   app.whenReady().then(() => {
     startedAtLogin = login.launchedAtLogin();
+    if (!waylandOnly) login.repair();
     locale = language(app.getPreferredSystemLanguages()[0] || app.getLocale());
     configPath = path.join(app.getPath("userData"), "preferences.json");
     if (driver.gnome) {
