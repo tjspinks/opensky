@@ -68,6 +68,25 @@ test("when somebody clearly did something, it doesn't wait", async () => {
   assert.equal(await it.since(done, signal), false);
   assert.equal(it.waited, 0);
 });
+test("the X server's own answer needs no wait, and no answer means whole seconds", async () => {
+  const it = desk();
+  let ago = 30;
+  const since = idleSince({
+    exact: async () => ago,
+    seconds: () => Math.floor((it.time - it.used) / 1000),
+    now: () => it.time,
+    delay: async (ms) => (it.time += ms),
+  });
+  assert.equal(await since(it.time - 30, signal), true);
+  assert.equal(await since(it.time - 31, signal), false);
+  ago = null;
+  it.used = it.time;
+  const done = it.time + 15;
+  it.time += 300;
+  assert.equal(await since(done, signal, { patient: false }), null);
+  assert.equal(it.time, done + 285);
+  assert.equal(await since(done, signal), true);
+});
 test("a system that never says how long, and Stop", async () => {
   const it = desk();
   const since = idleSince({

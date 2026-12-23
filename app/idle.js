@@ -11,10 +11,12 @@ function idleSince({
   // As of `at`, the last use was no later than `by`.
   let by = Infinity,
     at = -Infinity;
-  return async (since, signal) => {
+  return async (since, signal, { patient = true } = {}) => {
     const ago = await exact();
     signal.throwIfAborted();
     if (ago != null) return now() - ago <= since;
+    // Null means that it would take a while to find out.
+    if (!patient) return null;
     for (let i = 0; i < 110; i++) {
       if (i) await delay(10);
       signal.throwIfAborted();

@@ -444,12 +444,7 @@ async function verify() {
     await wait(300);
     tell("tint");
   };
-  // Linux doesn't say whether the person chose another chat in that window.
-  await scenario(
-    "a text box that changes once during the work",
-    linux ? { ends: "notice", text: "" } : {},
-    tint,
-  );
+  await scenario("a text box that changes once during the work", {}, tint);
   const main = screen.getPrimaryDisplay();
   const clickAt = (at, { bounds }) => [
     {
@@ -489,13 +484,40 @@ async function verify() {
       await listen();
       await speak();
     });
-    steps = undefined;
-    // The whole window has to look the same on Linux.
-    if (!linux && kind !== "glow")
-      await scenario("a text box " + name, {}, async () => {
+    // On Linux, only its own click tells Opensky where the text goes, and Enter
+    // after it.
+    const box = clickAt(editor, main);
+    delete box[0].text;
+    const text = { action: "type", text: words, effect: "none" };
+    const line = { action: "press", text: "enter", effect: "none" };
+    steps = linux ? [...box, text, line] : undefined;
+    const typed = linux ? { text: words + "\n" } : {};
+    if (kind !== "glow")
+      await scenario("a text box " + name, typed, async () => {
         await listen();
         await speak();
       });
+    if (linux) {
+      const pause = { action: "wait", effect: "none" };
+      steps = [...box, pause, pause, pause, text];
+      // Tab goes on to the button, and the page hides that. The text may only
+      // follow after the AI has looked again and clicked the box once more.
+      await scenario("pressing a key before the text " + name, {}, async () => {
+        await listen();
+        await thinking();
+        const first = asked;
+        const there = `x:${editor.x} y:${editor.y} `;
+        await until(
+          () => xdotool("getmouselocation").startsWith(there),
+          "Opensky's click",
+        );
+        await wait(150);
+        xdotool("key", "Tab");
+        await until(() => ended.length, "an end", 20000);
+        assert(asked - first > 1, "It typed without looking again");
+      });
+    }
+    steps = undefined;
   }
   tell("animate");
   const second = screen.getAllDisplays().find((d) => d.id !== main.id);

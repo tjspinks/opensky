@@ -142,6 +142,7 @@ function desktop({ focus, approve = () => true, time = {} } = {}) {
     strokes: () => desk.strokes,
     windowAt: async () => desk.window ?? null,
     untouched: async (since) => desk.quiet?.(since) ?? false,
+    pressed: async (since) => desk.pressed?.(since) ?? false,
   });
   // The app does this with each picture for a request.
   const look = async () => {
@@ -1359,7 +1360,11 @@ async function lively({
     const { shades } = desk;
     desk.shades = {};
     for (const [i, place] of moves.entries())
-      desk.shades[place] = n ? 100 + ((n * 37 + i * 50) % 110) : 30;
+      desk.shades[place] = place.startsWith("stripe")
+        ? 60 + 100 * ((n >> i) & 1)
+        : n
+          ? 100 + ((n * 37 + i * 50) % 110)
+          : 30;
     for (const [place, shade] of Object.entries({ ...over, ...shades }))
       if (!moves.includes(place)) desk.shades[place] = shade;
   };
@@ -1545,6 +1550,209 @@ test("a text box on a page that never stands still can be typed in", async () =>
     write(await lively({ focus: window, moves: ["around"], over })),
     changed,
   );
+});
+
+// X11 doesn't count clicks and keys, but it tells how long nobody used the mouse
+// or keyboard. The app names only its window here.
+async function onX11(options = {}) {
+  const focus = { source: "42", frame: places.browser };
+  // Each stripe turns at its own pace, so no two pictures nearby are the same.
+  const stripes = [312, 336, 360, 440, 464].map((y, i) => {
+    places["stripe" + i] = box(760, y, 400, 20);
+    return "stripe" + i;
+  });
+  const desk = await lively({
+    focus: null,
+    known: false,
+    moves: stripes,
+    over: { glass: 230, hint: 120 },
+    ...options,
+  });
+  desk.clicks = desk.strokes = null;
+  desk.window = options.window ?? focus;
+  desk.touched = -Infinity;
+  desk.quiet = (since) => desk.touched <= since;
+  desk.guard.observation.focus = Promise.resolve(await desk.guard.focused());
+  return desk;
+}
+const into = { action: "click", x: (960 * 1000) / 1440, y: (416 * 1000) / 900 };
+async function clickInto(desk, step = into, more = type) {
+  await desk.guard.before(step, fine);
+  const at = performance.now();
+  desk.touched = at;
+  await desk.guard.after(step, more, {
+    arrived: true,
+    settle: true,
+    hand: { clicks: null, strokes: null, own: {}, keys: true, at },
+    still: async () => true,
+  });
+}
+
+test("on X11, text follows Opensky's click on a page that never stands still", async () => {
+  const desk = await onX11();
+  await clickInto(desk);
+  await desk.guard.before(type, fine);
+  // So does Enter after the text. X11 can't tell Opensky's keys from others, so
+  // what counts is the time after the last one.
+  desk.touched = performance.now();
+  desk.draw("hint", 60);
+  const hand = { own: {}, at: performance.now() };
+  await desk.guard.after(type, enter, { settle: true, hand });
+  await desk.guard.before({ ...enter, effect: "none" }, fine);
+});
+
+// X11 can need up to a second to answer.
+const slowly = (desk, act) => {
+  const { quiet } = desk;
+  desk.quiet = async (since) => {
+    desk.quiet = quiet;
+    await new Promise((done) => setTimeout(done, 60));
+    act?.();
+    return quiet(since);
+  };
+};
+test("on X11, what changes while Opensky waits for an answer counts too", async () => {
+  // A page that never stands still, and one where something changed once.
+  const lively = async () => {
+    const desk = await onX11();
+    await clickInto(desk);
+    return desk;
+  };
+  const once = async () => {
+    const desk = await onX11({ moves: [] });
+    const { browser } = places;
+    desk.focus = { window: "browser", frame: browser, field: search };
+    desk.guard.observation.focus = Promise.resolve(await desk.guard.focused());
+    desk.draw("list", 60);
+    return desk;
+  };
+  for (const [open, act, sent] of [
+    [lively, null, true],
+    [lively, (desk) => desk.draw("hint", 20), false],
+    [once, null, true],
+    [once, (desk) => desk.draw("search", 20), false],
+    // The page opened something that took the keyboard.
+    [once, (desk) => (desk.focus = { ...desk.focus, field: address }), false],
+  ]) {
+    const desk = await open();
+    slowly(desk, () => act?.(desk));
+    const result = desk.guard.before(type, fine);
+    if (sent) await result;
+    else await assert.rejects(result, changed);
+  }
+});
+test("on X11, a key pressed after Opensky's click counts even if nothing looks different", async () => {
+  // Tab can go on to a box that shows no ring.
+  for (const pressed of [true, false]) {
+    const desk = await onX11({ moves: [] });
+    await clickInto(desk);
+    const { at } = desk.guard.placed;
+    desk.pressed = (since) => pressed && since === at;
+    const result = desk.guard.before(type, fine);
+    if (pressed) await assert.rejects(result, changed);
+    else await result;
+  }
+  // Nothing of Opensky's own came before that.
+  const desk = await onX11({ moves: [] });
+  desk.pressed = () => true;
+  await desk.guard.before(type, fine);
+});
+test("on X11, a slow answer leaves time for the screen to get calm", async () => {
+  const desk = desktop({ focus: null });
+  desk.clicks = desk.strokes = null;
+  desk.window = { source: "42", frame: places.browser };
+  await desk.look();
+  desk.draw("video", 60);
+  const { quiet } = Object.assign(desk, { quiet: () => true });
+  desk.quiet = async () => {
+    desk.quiet = quiet;
+    await new Promise((done) => setTimeout(done, 1250));
+    return true;
+  };
+  // It fades in for a few pictures.
+  let shade = 60;
+  desk.onRead = () => shade < 200 && desk.draw("video", (shade += 40));
+  assert(await skip(desk, type));
+});
+test("what a stopped request still finds out isn't kept", async () => {
+  const desk = await onX11();
+  await desk.guard.before(into, fine);
+  let answer;
+  desk.guard.observation.focus = new Promise((done) => (answer = done));
+  const after = desk.guard.after(into, undefined, {
+    arrived: true,
+    settle: true,
+    hand: { own: {}, at: performance.now() },
+  });
+  await new Promise((done) => setTimeout(done, 50));
+  desk.guard.reset();
+  answer({ source: "42", frame: null });
+  await assert.rejects(after, /abort/i);
+  assert(!desk.guard.observation && !desk.guard.cached && !desk.guard.placed);
+});
+
+test("on X11, the text stays back if anything about that click is unclear", async () => {
+  for (const [name, act] of Object.entries({
+    "the person did something": (d) => (d.touched = performance.now() + 1e6),
+    "they do it while Opensky watches the page": (d) => {
+      const from = d.reads;
+      d.drawn = (reads) =>
+        reads === from + 4 && (d.touched = performance.now() + 1e6);
+    },
+    "something else is there": (d) => d.draw("hint", 20),
+    "another window has the keyboard": (d) =>
+      (d.window = { ...d.window, source: "43" }),
+    "the window moved": (d) =>
+      (d.window = { ...d.window, frame: { ...places.browser, x: 40 } }),
+  })) {
+    const desk = await onX11();
+    await clickInto(desk);
+    act(desk);
+    await assert.rejects(desk.guard.before(type, fine), changed, name);
+  }
+  // Nothing was clicked, or not to place the cursor.
+  const none = await onX11();
+  await assert.rejects(none.guard.before(type, fine), changed);
+  const menu = await onX11();
+  await clickInto(menu, { ...into, action: "right_click" });
+  await assert.rejects(menu.guard.before(type, fine), changed);
+  // A key can move on to another box, and scrolling moves the box.
+  for (const step of [
+    { action: "press", text: "tab" },
+    { action: "scroll", dy: 100 },
+  ]) {
+    const desk = await onX11();
+    await clickInto(desk);
+    await desk.guard.after(step, type, { settle: true, hand: { own: {} } });
+    await assert.rejects(desk.guard.before(type, fine), changed, step.action);
+  }
+  // The click opened another window.
+  const other = await onX11();
+  await other.guard.before(into, fine);
+  other.window = { ...other.window, source: "43" };
+  other.touched = performance.now();
+  await other.guard.after(into, type, {
+    arrived: true,
+    settle: true,
+    hand: { own: {}, at: performance.now() },
+    still: async () => true,
+  });
+  await assert.rejects(other.guard.before(type, fine), changed);
+});
+
+test("on X11, a box the app names is enough if nobody did anything", async () => {
+  // Something else in the window changed once.
+  for (const touched of [false, true]) {
+    const desk = await onX11({ moves: [] });
+    desk.focus = { window: "browser", frame: places.browser, field: search };
+    desk.guard.observation.focus = Promise.resolve(await desk.guard.focused());
+    desk.guard.observation.at = performance.now();
+    desk.draw("list", 60);
+    if (touched) desk.touched = performance.now() + 1e6;
+    const typing = desk.guard.before(type, fine);
+    if (touched) await assert.rejects(typing, changed);
+    else await typing;
+  }
 });
 
 test("a question about one app is never answered in another", async () => {
