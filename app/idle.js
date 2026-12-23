@@ -14,6 +14,7 @@ function idleSince({
   return async (since, signal) => {
     const ago = await exact();
     signal.throwIfAborted();
+    console.log("IDLE", ago, "after", Math.round(now() - since));
     if (ago != null) return now() - ago <= since;
     for (let i = 0; i < 110; i++) {
       if (i) await delay(10);
