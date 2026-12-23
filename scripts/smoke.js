@@ -178,8 +178,8 @@ assert.equal(process.env.OPENSKY_CUSTOM_API_KEY, undefined);
 app
   .whenReady()
   .then(async () => {
-    const until = async (test, what) => {
-      for (let i = 0; i < 200; i++) {
+    const until = async (test, what, seconds = 5) => {
+      for (let i = 0; i < seconds * 40; i++) {
         if (await test()) return;
         await wait(25);
       }
@@ -621,7 +621,9 @@ app
       BrowserWindow.getAllWindows().find((w) =>
         w.webContents.getURL().endsWith("setup.html"),
       );
-    await until(() => setupWindow()?.isVisible(), "setup for another AI");
+    // A hosted Mac can take many seconds to start another window, as in
+    // smoke-setup.js. One that never opens still fails.
+    await until(() => setupWindow()?.isVisible(), "setup for another AI", 30);
     const setup = (code) =>
       setupWindow().webContents.executeJavaScript(code, true);
     await until(() => setup('step === "key" && single'), "the key screen");
@@ -708,7 +710,7 @@ app
       const openServer = async () => {
         await open("switch");
         await run(row("Your own server") + ".click()");
-        await until(() => setupWindow()?.isVisible(), "setup for a server");
+        await until(() => setupWindow()?.isVisible(), "setup for a server", 30);
         await until(() => setup('step === "server"'), "the server screen");
       };
       try {
