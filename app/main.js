@@ -4105,6 +4105,11 @@ else
         previous = undefined;
       });
     bar.on("focus", barFocused);
+    if (linux && !waylandOnly)
+      bar.on("show", () => {
+        position();
+        layout.appeared();
+      });
     // Dragged to another display, Windows sizes it again.
     if (windows) bar.on("moved", trimBar);
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
