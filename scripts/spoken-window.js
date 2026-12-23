@@ -184,6 +184,19 @@ async function verify() {
   });
   const tell = (order) => fs.appendFileSync(orders, order + "\n");
   await until(() => answer?.ready, "the other app", 20000);
+  // Electron calls a window visible before a slow window manager shows it. A
+  // click before that goes to whatever is there instead.
+  if (linux) {
+    const id = String(bar.getNativeWindowHandle().readUInt32LE());
+    const shown = () => {
+      try {
+        return xdotool("search", "--onlyvisible", "--name", "").split("\n");
+      } catch {
+        return [];
+      }
+    };
+    await until(() => shown().includes(id), "the bar on screen", 20000);
+  }
   await wait(500);
 
   let editor = { x: 200, y: 460 };
