@@ -1,0 +1,35 @@
+name: All eleven (temporary)
+on:
+  push:
+    branches: [tmp/all-eleven-2]
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, ubuntu-22.04, windows-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts && node node_modules/electron/install.js
+      - shell: bash --noprofile --norc {0}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo -n apt-get update -qq; sudo -n apt-get install -y --no-install-recommends xdotool openbox dbus-x11 at-spi2-core python3-gi python3-dbus python3-xlib > /dev/null; fi
+          look() {
+            p=$(mktemp -d); run=(node scripts/start.js scripts/spoken-window.js "$p")
+            if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" dbus-run-session -- bash -c 'openbox & sleep 1; "$@"' bash "${run[@]}"; else "${run[@]}"; fi
+          }
+          sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null
+          export GNOME_ACCESSIBILITY=1 ACCESSIBILITY_ENABLED=1
+          for i in 1 2 3 4; do look > out.txt 2>&1; cat out.txt; done
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo WITHOUT
+            sed -i 's/(await this.pressed(placed.at))/false/' app/controls/guard.js; git diff --stat app
+            for i in 1 2 3; do SPOKEN_ONLY="pressing a key" look > out.txt 2>&1; cat out.txt; done
+          fi
+          exit 0

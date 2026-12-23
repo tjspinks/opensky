@@ -19,6 +19,14 @@ const lively = {
   waves,
   // The page shows through.
   glass: waves + "textarea, button { background: #fff9 }",
+  bubbles:
+    "body { background: #036 radial-gradient(#9df 30%, #0000 32%) 0 0 / 70px 60px; animation: rise 2.5s linear infinite } @keyframes rise { to { background-position: 0 -240px } } textarea { height: 130px !important }",
+  pulse:
+    "button { font-size: 18px; animation: pulse .8s ease-in-out infinite alternate } @keyframes pulse { to { transform: scale(1.08) } } textarea { height: 130px !important }",
+  drift:
+    "body { animation: drift 12s linear infinite } @keyframes drift { from { background: #f33 } 33% { background: #3f3 } 66% { background: #33f } to { background: #f33 } } textarea { height: 130px !important }",
+  // Snow falls over everything.
+  snow: "body::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(#fff 3px, #0000 4px) 0 0 / 60px 50px; animation: snow 4s linear infinite } @keyframes snow { to { background-position: 60px 200px } } body { background: #357 } textarea, button { background: #9bd } textarea { height: 130px !important }",
   // The button lights up and dims.
   glow: "button { animation: glow .9s ease-in-out infinite alternate } @keyframes glow { from { background: #fc6; box-shadow: 0 0 0 #f60 } to { background: #f60; box-shadow: 0 0 26px #f60 } }",
 };

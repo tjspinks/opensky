@@ -482,6 +482,10 @@ async function verify() {
   // Where nothing ever stands still, no picture is like the one before.
   for (const [kind, name] of [
     ["waves", "on a page that never stands still"],
+    ["bubbles", "never: bubbles"],
+    ["pulse", "never: pulse"],
+    ["drift", "never: drift"],
+    ["snow", "never: snow"],
     // Without a name, a button that never looks the same isn't clicked.
     ...(linux
       ? []
@@ -503,8 +507,9 @@ async function verify() {
     delete box[0].text;
     const text = { action: "type", text: words, effect: "none" };
     const line = { action: "press", text: "enter", effect: "none" };
-    steps = linux ? [...box, text, line] : undefined;
-    const typed = linux ? { text: words + "\n" } : {};
+    const enter = linux && kind === "waves";
+    steps = linux ? [...box, text, ...(enter ? [line] : [])] : undefined;
+    const typed = enter ? { text: words + "\n" } : {};
     if (kind !== "glow")
       await scenario("a text box " + name, typed, async () => {
         await listen();
