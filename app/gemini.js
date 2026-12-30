@@ -358,7 +358,7 @@ class Gemini {
     const frame = this.screen.previous;
     const hint = this.observe && (await this.observe(frame));
     if (this.turn !== turn) return;
-    turn.invoke = this.bind?.(frame);
+    turn.invoke = this.bindTurn(turn, frame);
     turn.observed = true;
     turn.preparing = false;
     for (const message of this.wire.text(
@@ -393,14 +393,28 @@ class Gemini {
       );
     }
   }
+  bindTurn(turn, frame) {
+    if (!this.openfly) return this.bind?.(frame);
+    // Carry the live check through any further waits in the desktop driver.
+    return this.bind?.(frame, () => !turn.target || !!turn.ocr?.valid?.());
+  }
   // Transcript fragments refine the target on one frame. Read its words once
   // per turn, so the cache ends with the turn.
   findLabel(frame, text, signal, turn = {}) {
-    if (turn.ocr?.frame !== frame)
-      turn.ocr = { frame, words: this.readWords(frame, signal) };
-    return turn.ocr.words.then(
-      (r) => r && matchLabel(r.words, text, r.width, r.height),
-    );
+    if (turn.ocr?.frame !== frame) {
+      const version = turn.requestVersion ?? this.screen?.version;
+      const words = this.openfly
+        ? this.openfly.read(frame, version, signal)
+        : this.readWords(frame, signal);
+      turn.ocr = { frame, version, words };
+    }
+    const lookup = turn.ocr;
+    return lookup.words.then((r) => {
+      if (this.openfly)
+        lookup.valid = () =>
+          r?.valid() && lookup.version === this.screen?.displayVersion();
+      return r && matchLabel(r.words, text, r.width, r.height);
+    });
   }
   readWords(frame, signal) {
     return readWords(frame, signal);
@@ -542,6 +556,7 @@ class Gemini {
     turn.rounds += calls.length;
     for (const id of ids) this.seen.add(id);
     const results = [];
+    let blocked = false;
     try {
       // Live audio has no initial text turn. Keep the first lookup local.
       if (!turn.observed && this.observe) {
@@ -549,7 +564,7 @@ class Gemini {
         turn.requestFrame = null;
         await this.observe(frame, false);
         if (this.turn !== turn) return;
-        turn.invoke = this.bind?.(frame);
+        turn.invoke = this.bindTurn(turn, frame);
         turn.observed = true;
       }
       for (const [i, steps] of batches.entries()) {
@@ -558,14 +573,20 @@ class Gemini {
         if (!skip && turn.target && turn.reading) {
           const point = await turn.reading;
           if (this.turn !== turn) return;
+          if (this.openfly && !point) blocked = true;
           if (point)
             input = validate([
               { action: "label", text: turn.target, ...point },
             ]);
         }
-        const output = skip
-          ? "This action already ran. The duplicate was skipped. Stop and wait for a new request."
-          : await (this.bind ? turn.invoke(input) : this.act(input));
+        // A late tool response must not revive a stale marker. In stream
+        // mode an unverified label also blocks the model's fallback point.
+        if (this.openfly && turn.target && !turn.ocr?.valid?.()) blocked = true;
+        const output = blocked
+          ? "No verified target."
+          : skip
+            ? "This action already ran. The duplicate was skipped. Stop and wait for a new request."
+            : await (this.bind ? turn.invoke(input) : this.act(input));
         if (this.turn !== turn) return;
         results.push({
           id: calls[i].id,
@@ -578,10 +599,19 @@ class Gemini {
       if (single) {
         for (const message of this.wire.results(results, null, true))
           this.send(message);
+        const ambiguous = blocked && turn.ocr?.valid?.();
         this.turn = null;
         turn.controller.abort();
         clearTimeout(this.timer);
-        this.done(turn.target ? "Marked · " + turn.target : "Done");
+        this.done(
+          ambiguous
+            ? "Keep one matching control in view and check its name."
+            : blocked
+              ? "Paused · The target changed. Ask again."
+              : turn.target
+                ? "Marked · " + turn.target
+                : "Done",
+        );
         this.renewIfIdle();
         return;
       }
@@ -591,7 +621,7 @@ class Gemini {
       const frame = this.screen.previous;
       const hint = this.observe && (await this.observe(frame));
       if (this.turn !== turn) return;
-      turn.invoke = this.bind?.(frame);
+      turn.invoke = this.bindTurn(turn, frame);
       if (hint) results.at(-1).response.output += "\n" + hint;
       turn.pending = null;
       this.deadline(turn);
@@ -636,6 +666,7 @@ class Gemini {
   close() {
     this.turn?.controller.abort();
     this.closed = true;
+    this.openfly?.close();
     this.turn = null;
     this.disconnect();
     this.handle = null;

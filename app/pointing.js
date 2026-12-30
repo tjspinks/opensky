@@ -27,10 +27,9 @@ function matchLabel(words, target, width, height) {
       /^(?:ii|ll|il|li|1)$/.test(line[0].text)
     )
       line.shift();
-    if (
-      names.includes(line.map((w) => w.text).join(" ")) &&
-      line.every((w) => w.confidence >= 0.78)
-    ) {
+    if (names.includes(line.map((w) => w.text).join(" "))) {
+      // A second, poorly read copy is still evidence of ambiguity.
+      if (!line.every((w) => w.confidence >= 0.78)) return null;
       const rects = line.map((w) => w.rect);
       const x = Math.round(
         (500 * (rects[0].left + rects.at(-1).right)) / width,
@@ -231,12 +230,18 @@ class LabelPool {
   }
 }
 
+function createLabelPool(file = process.env.OPENSKY_OPENFLY_WORKER) {
+  if (process.platform !== "linux" || !file) return new LabelPool();
+  const { OpenFlyWorker } = require("./openfly");
+  return new LabelPool({ createWorker: () => new OpenFlyWorker(file) });
+}
+
 let pool;
 
 // Resolve the OCR words of one frame, or null.
 function readWords(frame, signal) {
   if (!frame || signal?.aborted) return Promise.resolve(null);
-  if (!pool) pool = new LabelPool();
+  pool ??= createLabelPool();
   return pool.read(frame, signal);
 }
 
@@ -257,5 +262,6 @@ module.exports = {
   readWords,
   readLabel,
   LabelPool,
+  createLabelPool,
   closeLabelWorker,
 };

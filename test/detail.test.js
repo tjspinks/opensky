@@ -101,11 +101,13 @@ function setup() {
     },
     act: (steps, local, check) => {
       assert.equal(local, false);
+      state.beforeMark?.();
       check();
       state.actions.push(steps);
     },
   };
-  state.bind = (image) => bindScreen(image, options);
+  state.bind = (image, verifyMarker) =>
+    bindScreen(image, { ...options, verifyMarker });
   return state;
 }
 
@@ -224,4 +226,19 @@ test("the gateway and the guard agree on the pixel selected on a scaled secondar
     Math.round((543 + 323 / 2) / 2),
   );
   bot.close();
+});
+
+test("a live label invalidated during desktop waits never reaches the overlay", async () => {
+  const state = setup();
+  await state.guard.observe(frame);
+  let valid = true;
+  const bound = state.bind(frame, () => valid);
+  state.beforeMark = () => {
+    valid = false;
+  };
+  await assert.rejects(
+    bound([{ action: "label", text: "Save", x: 50, y: 200 }]),
+    /target changed/,
+  );
+  assert.deepEqual(state.actions, []);
 });
