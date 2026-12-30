@@ -231,12 +231,18 @@ class LabelPool {
   }
 }
 
+function createLabelPool(file = process.env.OPENSKY_OPENFLY_WORKER) {
+  if (process.platform !== "linux" || !file) return new LabelPool();
+  const { OpenFlyWorker } = require("./openfly");
+  return new LabelPool({ createWorker: () => new OpenFlyWorker(file) });
+}
+
 let pool;
 
 // Resolve the OCR words of one frame, or null.
 function readWords(frame, signal) {
   if (!frame || signal?.aborted) return Promise.resolve(null);
-  if (!pool) pool = new LabelPool();
+  pool ??= createLabelPool();
   return pool.read(frame, signal);
 }
 
@@ -257,5 +263,6 @@ module.exports = {
   readWords,
   readLabel,
   LabelPool,
+  createLabelPool,
   closeLabelWorker,
 };
