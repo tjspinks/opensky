@@ -135,3 +135,129 @@ test("deadline kills native OCR, missing or relative paths give no match", async
     p.close();
   }
 });
+
+const { createHash } = require("node:crypto");
+const { OpenFlyStream } = require("../app/openfly-stream");
+
+function fixture(t) {
+  let time = 0;
+  const bitmap = Buffer.alloc(100 * 50 * 4, 255);
+  const image = {
+    getSize: () => ({ width: 100, height: 50 }),
+    toBitmap: () => bitmap,
+  };
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    exitCode: null,
+    kill(signal) {
+      this.killed = signal;
+      queueMicrotask(() => this.emit("close"));
+    },
+  });
+  const stream = new OpenFlyStream(
+    file,
+    () => child,
+    () => time,
+  );
+  t.after(() => stream.close());
+  const bind = (v = 3) => stream.bind(image, "same JPEG", v);
+  const digest = createHash("sha256").update(bitmap).digest("hex");
+  const send = (event) => {
+    const s = JSON.stringify(event) + "\n";
+    child.stdout.write(s.slice(0, 4));
+    child.stdout.write(s.slice(4));
+  };
+  const change = (frame = 1, hash = digest, generation = 1) =>
+    send({ type: "change", frame, digest: hash, generation, size: [100, 50] });
+  const result = (frame = 1, tsv = save) =>
+    send({ type: "result", frame, tsv });
+  const controller = new AbortController();
+  const read = () => stream.read("same JPEG", 3, controller.signal);
+  bind();
+  return {
+    stream,
+    child,
+    bind,
+    change,
+    result,
+    controller,
+    read,
+    bitmap,
+    tick: (n) => (time += n),
+  };
+}
+
+test("stream binds native pixels, version and age, including idle recaptures", async (t) => {
+  const { bind, stream, change, result, read, bitmap, tick, controller } =
+    fixture(t);
+  change();
+  const pending = read();
+  result();
+  const response = await pending;
+  assert.equal(response.valid(), true);
+  assert.deepEqual(
+    matchLabel(response.words, "Save", response.width, response.height),
+    { x: 200, y: 500 },
+  );
+  assert.equal(await stream.read("different JPEG", 3, controller.signal), null);
+  assert.equal(await stream.read("same JPEG", 4, controller.signal), null);
+  tick(1800);
+  bind();
+  assert.equal(response.valid(), true);
+  tick(201);
+  assert.equal(response.valid(), false);
+  const renewed = await read();
+  assert.equal(renewed.valid(), true);
+  bitmap[0] = 0;
+  bind();
+  assert.equal(renewed.valid(), false);
+  const mismatch = read();
+  result(2);
+  assert.equal(await mismatch, null);
+});
+
+test("motion invalidates an in-flight read and cannot revive an old marker", async (t) => {
+  const { read, change, result, bind } = fixture(t);
+  change();
+  const pending = read();
+  change(2, "b".repeat(64));
+  assert.equal(await pending, null);
+  change(3);
+  result(3);
+  assert.equal(await read(), null);
+  bind();
+  const lease = await read();
+  assert.equal(lease.valid(), true);
+  change(4, "f".repeat(64), 2);
+  assert.equal(lease.valid(), false);
+});
+
+test("abort, portal closure, failed parsing and out-of-order events fail closed", async (t) => {
+  for (const kind of [
+    "abort",
+    "exit",
+    "stop",
+    "malformed",
+    "older",
+    "mismatch",
+  ]) {
+    const { read, stream, child, change, result, controller } = fixture(t);
+    change(5);
+    const pending = read();
+    if (kind === "abort") controller.abort();
+    if (kind === "exit") child.emit("exit");
+    if (kind === "stop") stream.close();
+    if (kind === "malformed") result(5, "broken");
+    if (kind === "older") change(4);
+    if (kind === "mismatch") result(4);
+    assert.equal(await pending, null);
+    assert.equal(stream.waiters.size, 0);
+    if (kind !== "abort") assert.equal(child.killed, "SIGTERM");
+  }
+});
+
+test("a second matching line blocks a confident target even below threshold", () => {
+  const second = save.replace("5\t1\t1", "5\t1\t2").replace("96.1", "43");
+  for (const text of [save + second, second + save])
+    assert.equal(matchLabel(parseWords(text, 100, 50), "Save", 100, 50), null);
+});

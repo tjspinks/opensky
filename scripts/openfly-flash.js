@@ -8,7 +8,7 @@ const { createInterface } = require("node:readline");
 const { setTimeout: wait } = require("node:timers/promises");
 const { matchLabel } = require("../app/pointing");
 
-async function flash({ draw, check, point, score }) {
+async function flash({ draw, check, point, score, verified }) {
   const labels = [
     "Export",
     "Archive",
@@ -27,6 +27,36 @@ async function flash({ draw, check, point, score }) {
   await check();
   await point("Ready");
   await point("Ready");
+  if (verified) {
+    // Both paths now include an independent host screenshot and the complete
+    // command-to-marker path. Run concurrently on each 350 ms transition.
+    const ready = await verified("Ready");
+    console.log(
+      JSON.stringify({
+        startupMs: +ready.ms.toFixed(2),
+        ready: score(ready.point, layout, false) === "hit",
+      }),
+    );
+    for (const name of labels) {
+      await check();
+      const start = performance.now();
+      const next = await draw(name, true);
+      assert.deepEqual(next, layout);
+      const paintMs = performance.now() - start;
+      const timed = async (run) => {
+        const { point: marker } = await run(name);
+        return score(marker, layout, false) === "hit"
+          ? +(performance.now() - start).toFixed(2)
+          : null;
+      };
+      const [wasm, stream] = await Promise.all([timed(point), timed(verified)]);
+      await wait(Math.max(0, start + paintMs + 720 - performance.now()));
+      console.log(
+        JSON.stringify({ name, paintMs: +paintMs.toFixed(2), wasm, stream }),
+      );
+    }
+    return;
+  }
   const capture = join(
     dirname(process.env.OPENSKY_OPENFLY_WORKER),
     "..",

@@ -27,10 +27,9 @@ function matchLabel(words, target, width, height) {
       /^(?:ii|ll|il|li|1)$/.test(line[0].text)
     )
       line.shift();
-    if (
-      names.includes(line.map((w) => w.text).join(" ")) &&
-      line.every((w) => w.confidence >= 0.78)
-    ) {
+    if (names.includes(line.map((w) => w.text).join(" "))) {
+      // A second, poorly read copy is still evidence of ambiguity.
+      if (!line.every((w) => w.confidence >= 0.78)) return null;
       const rects = line.map((w) => w.rect);
       const x = Math.round(
         (500 * (rects[0].left + rects.at(-1).right)) / width,

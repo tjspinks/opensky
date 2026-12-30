@@ -741,7 +741,7 @@ Sometimes you want to be shown, not helped. Ask “Where do I turn on captions?�
 
 If you name a button exactly, Opensky looks for it on your computer first. It can look beyond the short list it uses for numbers. If the search can’t finish or there isn’t exactly one match, your AI can help locate it.
 
-On Linux this fork can use [OpenFly for local label recognition](docs/openfly-linux.md). The experimental worker checks the same complete frame as the bundled reader. It can adjust a Gemini Live marker for an exact English label. It never chooses a click or starts another screen share. The local-only Sway and niri command set stays the same.
+On Linux this fork can use [OpenFly for local label recognition](docs/openfly-linux.md). The experimental worker checks the same complete frame as the bundled reader. It can adjust a Gemini Live marker for an exact English label. The default reader and the optional screenshot worker use the existing share. A second opt-in enables continuous OpenFly recognition through a monitor selected in the desktop portal. A live marker needs one confident full-screen match on the same pixels. Changed, missing or ambiguous evidence also blocks the model’s fallback marker. Neither mode chooses clicks. The local-only Sway and niri command set stays the same.
 
 ### Rules
 

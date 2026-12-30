@@ -2121,7 +2121,10 @@ async function captureMedia(kind, arg) {
         })
         .toDataURL();
     }
-    return jpeg(img);
+    const frame = jpeg(img);
+    if (kind === "frame" && !windowOnly.active)
+      live?.openfly?.bind(img, frame, displayVersion);
+    return frame;
   }
   return new Promise((resolve, reject) => {
     const id = ++requestId;
@@ -2729,6 +2732,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       continue;
     }
     if (["label", "box", "line"].includes(a)) {
+      checkCapture?.();
       mark(s);
       continue;
     }
@@ -3054,7 +3058,19 @@ function connect() {
         beforeNextStep = showStop();
     }, 600);
   }
+  let openfly;
+  if (
+    Client === Gemini &&
+    compositor &&
+    !windowOnly.active &&
+    process.env.OPENSKY_OPENFLY_STREAM === "1" &&
+    process.env.OPENSKY_OPENFLY_WORKER
+  ) {
+    const { OpenFlyStream } = require("./openfly-stream");
+    openfly = new OpenFlyStream(process.env.OPENSKY_OPENFLY_WORKER);
+  }
   return (live = new Client(key, {
+    openfly,
     prepare,
     tr: trace,
     provider: mode,
@@ -3108,8 +3124,9 @@ function connect() {
     controlRefs: config.shareControls === true,
     observe: (frame, share = true) =>
       guard.observe(frame, share && config.shareControls === true),
-    bind: (frame) =>
+    bind: (frame, verifyMarker) =>
       bindScreen(frame, {
+        verifyMarker: openfly && verifyMarker,
         display: left.pictures.includes(frame) ? left.display : shared(),
         guard,
         act,

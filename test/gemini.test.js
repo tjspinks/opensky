@@ -1339,3 +1339,65 @@ test("Gemini can restore missing spaces only where matching visible text confirm
   assert(!status.some((s) => s.includes("private thought")));
   assert.deepEqual(actions, []);
 });
+
+test("OpenFly never sends a fallback marker for a stale or ambiguous label", async (t) => {
+  const word = {
+    text: "Play",
+    confidence: 0.96,
+    flags: 2,
+    rect: { left: 1, top: 2, right: 7, bottom: 6 },
+  };
+  for (const kind of [
+    "ok",
+    "expired",
+    "display",
+    "duplicate",
+    "missing",
+    "closed",
+  ]) {
+    let current = true,
+      version = 1,
+      closed = false;
+    const { bot, actions, answers } = setup(t, "gemini", {
+      displayVersion: () => version,
+      openfly: {
+        read: async () =>
+          kind === "closed"
+            ? null
+            : {
+                words:
+                  kind === "missing"
+                    ? []
+                    : kind === "duplicate"
+                      ? [word, word]
+                      : [word],
+                width: 10,
+                height: 10,
+                valid: () => current,
+              },
+        close() {
+          closed = true;
+        },
+      },
+    });
+    await start(bot);
+    await bot.ask("Point to the Play button.");
+    await bot.turn.reading;
+    if (kind === "expired") current = false;
+    if (kind === "display") version++;
+    await bot.execute(bot.turn, [call]);
+    if (kind === "ok")
+      assert.deepEqual(actions, [
+        [{ action: "label", text: "Play button", x: 400, y: 400 }],
+      ]);
+    else {
+      assert.deepEqual(actions, []);
+      assert.match(
+        answers.at(-1),
+        ["duplicate", "missing"].includes(kind) ? /one matching/ : /Paused/,
+      );
+    }
+    bot.close();
+    assert.equal(closed, true);
+  }
+});

@@ -32,6 +32,7 @@ function bindScreen(
     reviewCount,
     media,
     patchMatches,
+    verifyMarker,
   },
 ) {
   const key = displayKey(display);
@@ -41,7 +42,10 @@ function bindScreen(
     if (displayKey(shared()) !== key) throw Error(changed);
   };
   const bound = guard.bind(frame, (steps, current) => {
-    const check = () => ensureDisplay(current);
+    const check = () => {
+      ensureDisplay(current);
+      if (verifyMarker && !verifyMarker()) throw Error(changed);
+    };
     check();
     return act(steps, false, check);
   });

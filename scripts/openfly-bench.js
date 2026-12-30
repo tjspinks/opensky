@@ -14,6 +14,8 @@ const { createLabelPool } = require("../app/pointing");
 
 const button = (name, x, y, style = "dark") => [name, x, y, style];
 // First control is the goal, except for absent and duplicate controls.
+const { OpenFlyStream } = require("../app/openfly-stream");
+const streaming = process.argv.includes("--stream");
 const stock = process.argv.includes("--stock");
 const cases = stock
   ? [
@@ -119,7 +121,7 @@ class OfflineSocket extends EventEmitter {
   close() {}
 }
 
-async function session(driver, output, pool) {
+async function session(driver, output, pool, openfly) {
   let frame,
     result,
     readOK,
@@ -130,11 +132,14 @@ async function session(driver, output, pool) {
     "fixture",
     {
       provider: "gemini",
+      openfly,
       model: defaults.gemini,
       preferences: "",
       frame: async () => {
         const png = await driver.screenshot(output);
-        frame = jpeg(nativeImage.createFromBuffer(png));
+        const image = nativeImage.createFromBuffer(png);
+        frame = jpeg(image);
+        openfly?.bind(image, frame, 0);
         captureMs = performance.now() - start;
         return frame;
       },
@@ -162,12 +167,17 @@ async function session(driver, output, pool) {
   bot.ws.emit("message", Buffer.from('{"setupComplete":true}'));
   await ready;
   return {
-    async point(target) {
+    async point(target, beforeDispatch) {
       result = null;
       readOK = false;
       start = performance.now();
       await bot.ask("Point to the " + target + " button.");
-      await bot.execute(bot.turn, [
+      const turn = bot.turn;
+      if (beforeDispatch) {
+        assert.ok(await turn.reading);
+        await beforeDispatch();
+      }
+      await bot.execute(turn, [
         {
           id: String(++id),
           name: "desktop",
@@ -179,18 +189,21 @@ async function session(driver, output, pool) {
         },
       ]);
       const ms = performance.now() - start;
-      assert.ok(result);
+      if (openfly) {
+        readOK = !!(await turn.ocr.words);
+        assert.notEqual(result?.text, "fallback");
+      } else assert.ok(result);
       return {
         frame,
         ms,
         captureMs,
         readOK,
-        point: result.text === "fallback" ? null : result,
+        point: result?.text === "fallback" ? null : result,
       };
     },
     close() {
       bot.close();
-      pool.close();
+      pool?.close();
     },
   };
 }
@@ -240,8 +253,16 @@ async function main() {
           const { pid, output } = await driver.wayland.target(signal);
           assert.equal(pid, fixture.pid);
           modes.wasm ??= await session(driver, output, createLabelPool(""));
+          if (streaming)
+            modes.stream ??= await session(
+              driver,
+              output,
+              null,
+              new OpenFlyStream(process.env.OPENSKY_OPENFLY_WORKER),
+            );
         },
         point: (name) => modes.wasm.point(name),
+        verified: streaming ? (name) => modes.stream.point(name) : null,
         score,
       });
       return;
@@ -259,11 +280,20 @@ async function main() {
         if (!modes.wasm) {
           modes.wasm = await session(driver, output, createLabelPool(""));
           modes.openfly = await session(driver, output, createLabelPool());
+          if (streaming)
+            modes.stream = await session(
+              driver,
+              output,
+              null,
+              new OpenFlyStream(process.env.OPENSKY_OPENFLY_WORKER),
+            );
         }
         const row = { round, name };
         let previous;
         const order = Object.keys(modes);
-        if ((round + index) % 2) order.reverse();
+        // Rotate the first capture evenly, including when timing three modes.
+        for (let i = 0; i < (index + round + order.length) % order.length; i++)
+          order.push(order.shift());
         for (const mode of order) {
           const { ms, frame, point, captureMs, readOK } =
             await modes[mode].point(target);
@@ -282,6 +312,20 @@ async function main() {
         rows.push(row);
         console.log(JSON.stringify(row));
       }
+    }
+    if (streaming && !stock) {
+      for (const controls of [
+        [button("Export", 60, 396)],
+        [button("Cancel", 640, 94)],
+        [button("Export", 640, 94), button("Export", 60, 396)],
+      ]) {
+        await draw("Editor", [button("Export", 640, 94)]);
+        const { point } = await modes.stream.point("Export", () =>
+          draw("Editor", controls),
+        );
+        assert.equal(point, null, "A stale target was dispatched");
+      }
+      console.log("Moved, removed and newly duplicated targets blocked");
     }
     for (const mode of Object.keys(modes)) {
       const values = rows
